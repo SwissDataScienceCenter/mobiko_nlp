@@ -773,8 +773,8 @@ def main() -> None:
                         "iterations; overrides --strict-critic for the Critic's prompt.")
     p.add_argument("--tool-choice", type=str, default=None, choices=["auto", "required", "none"])
     p.add_argument("--precedent-memory", action="store_true",
-                   help="Enable the lookup_precedent tool / precedent store for the annotation "
-                        "subprocess (default: disabled — not currently used).")
+                   help="Enable the precedent store for the annotation subprocess: earlier "
+                        "decisions are shown to the Annotator (default: disabled — not currently used).")
     p.add_argument("--timeout", type=int, default=600)
     p.add_argument("--subprocess-retries", type=int, default=3,
                    help="Retries for a crashed annotation subprocess within a single "

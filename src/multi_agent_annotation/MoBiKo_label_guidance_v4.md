@@ -23,24 +23,44 @@ The workflow consists of two steps: **(1) identifying a span** and **(2) labelli
 
 ## Step 1: Identifying Spans
 
-Entity correspond to a noun phrase (\[mountain biodiversity\], \[habitat quality\], \[species richness\], \[relict species\], \[biome affiliation\]) without any function words (articles: “**the** province”, prepositions: “province **of** Parinacota”, conjunctions: “trees **and** mountains”). Any noun/adjective that is related to the main noun of the span can be connected with “HAS\_PROPERTY” relation (“species richness” → “species HAS\_PROPERTY richness”). 
+An entity corresponds to a noun phrase (\[mountain biodiversity\], \[habitat quality\], \[species richness\], \[biome affiliation\]) without any function words (articles: “**the** province”, prepositions: “province **of** Parinacota”, conjunctions: “trees **and** mountains”).
 
 **NOTE**: these fixes can be done automatically (removal of articles and replacing prepositions with relations). If the span is annotated with a preposition (“centers of species richness”), we leave it as it is: it will be split in the graph into “centers” → “species richness”. 
 
-Here we don’t need to unroll:  
-“**Green and tall** trees” → **tree** HAS\_PROPERTY green   
-			    **tree** HAS\_PROPERTY tall  
-“antibacterial and antifungal properties” 
+### Adjectives
 
-Where to unroll:   
-“Disappearing birds and insects” → **birds** HAS\_PROPERTY disappearing  
-				          **insects** HAS\_PROPRETY disappearing  
-\---\> We have 2 core nouns (subjects) with the same property. We unroll them:  
-“Disappearing birds”  
-“Disappearing insects”
+It is recommended to annotate an adjective as its own span, separate from its head noun, and to connect the two with a HAS\_PROPERTY relation:  
+“tall trees” → \[tall\], \[trees\]; **trees** HAS\_PROPERTY tall
 
-Move somewhere else in the guideline:  
-“Biodiversity is increasing”  → “Biodiversity” HAS\_PROCESS “Increasing”
+Participles that modify a noun are treated the same way. Depending on what they say, they are processes (“**disappearing** birds” → **birds** HAS\_PROCESS disappearing) or properties (“**degraded** habitats” → **habitats** HAS\_PROPERTY degraded). A verb in a tense form is not: see “Verbs as entities” in the relation guideline.
+
+Keep the adjective inside the noun's span only when separating them changes the meaning, i.e. when the phrase is a fixed domain term (\[relict species\], \[mixed broadleaf forest\]). Test: would a biodiversity glossary list this exact phrase as one term? Do not annotate the same words twice: an adjective kept inside a span is not also annotated on its own.
+
+### Ordinals
+
+Ordinals (first, second, last, …) are adjectives too. Annotate each as its own QUANTITATIVE_PROPERTY span; do not drop it:  
+“first occurrence” → \[first\], \[occurrence\]; **occurrence** HAS\_PROPERTY first
+
+### Coordinations (AND/OR)
+
+Always unroll coordinations: every conjunct gets its own spans and its own relations.
+
+Several adjectives, one noun:  
+“Green and tall trees” → \[green\], \[tall\], \[trees\]  
+**trees** HAS\_PROPERTY green  
+**trees** HAS\_PROPERTY tall
+
+One modifier, several nouns:  
+“Disappearing birds and insects” → \[disappearing\], \[birds\], \[insects\]  
+**birds** HAS\_PROCESS disappearing  
+**insects** HAS\_PROCESS disappearing
+
+Fixed terms that share a word: repeat the shared word in each span:  
+“antibacterial and antifungal properties” → \[antibacterial properties\], \[antifungal properties\]
+
+### Every entity takes part in a relation
+
+Every annotated entity must be linked to at least one relation. An entity with no relation is likely a false positive: remove it.
 
 ---
 
@@ -60,7 +80,7 @@ Except for concepts, which are not associated with a domain, all other ontologic
 | Label | Definition |
 | :---- | :---- |
 | **Entity** | Aggregation or assemblage of entities functioning as a unit, OR something that exists as itself — an individual object or component of the environment. |
-| **Process** | Change in the environment; a noun or verb referring to a change, event, or action unfolding over time. *Q: Is this something that happens?* |
+| **Process** | Change in the environment; a noun, or a participle that modifies a noun (“**disappearing** birds”), referring to a change, event, or action unfolding over time. A verb in a tense form (“declined”, “is increasing”, “will decline”) is never an entity: see “Verbs as entities” in the relation guideline. *Q: Is this something that happens?* |
 | **Property** | State, measurement, or characteristic. *Q: Is this something that something has?* |
 | **Concept** | Abstract or theoretical construct used in analysis or discourse (e.g. climate, conservation status, resilience, scenario, vulnerability, link, trend, ecosystem service). |
 
@@ -93,7 +113,7 @@ Use the **modified noun** to make a decision.
 
 - **species** distribution → `BIOTIC_PROPERTY`  
 - **temperature** distribution → `ABIOTIC_PROPERTY`  
-- **normal** distribution → `CONCEPT`
+- **normal** distribution → not annotated (a statistical term, see “Quantitative Property”)
 
 **Example: *quality***
 
@@ -110,7 +130,7 @@ Use the **modified noun** to make a decision.
 
 ### 2\. Conjunctions and Disjunctions (AND/OR)
 
-When multiple properties, entities, or processes are connected with AND/OR, unfold them into separate spans.
+When multiple properties, entities, or processes are connected with AND/OR, unroll them into separate spans, as Step 1 ("Coordinations") shows.
 
 **Example: *Antibacterial and antifungal properties***
 
@@ -324,7 +344,7 @@ SPATIAL_ENTITY always gets ABIOTIC_ENTITY type by default (as a subset of ABIOTI
 
 The key distinction lies in whether the span denotes a physical landform/environmental component or a named/operational geographic extent.
 
-- **Abiotic Entity:** Physical landforms, geological features, or environmental components that exist as material parts of the landscape (e.g., mountains, mountain ranges, lakes, soil, rock, glaciers). These are classified as `ABIOTIC_ENTITY` regardless of whether they can be located on a map.  
+- **Abiotic Entity:** Physical landforms, geological features, or environmental components that exist as material parts of the landscape (e.g., mountains, mountain ranges, lakes, soil, rock, glaciers).  
 - **Spatial Entity:** Named geographic regions, administrative boundaries, or operational spatial extents used as reference frames, mapping units, or analytical boundaries (e.g., the Sierra Nevada range, the Alps, protected area boundaries, study regions). These are classified as `SPATIAL_ENTITY`.
 
 **Decision test:** Is the span denoting a physical landform, geological feature, or environmental component? → ABIOTIC_ENTITY. Is the span denoting a named geographic region, administrative boundary, or operational spatial extent used as a reference frame or mapping unit? → SPATIAL_ENTITY.

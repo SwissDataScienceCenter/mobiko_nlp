@@ -138,8 +138,8 @@ def main() -> None:
     parser.add_argument("--precedent-store", type=Path, default=None,
                         help="Persistent precedent-store JSON (default: fresh in-memory store).")
     parser.add_argument("--precedent-memory", action="store_true",
-                        help="Enable the lookup_precedent tool / precedent store "
-                             "(default: disabled — not currently used).")
+                        help="Enable the precedent store: earlier decisions are shown "
+                             "to the Annotator (default: disabled — not currently used).")
     parser.add_argument("--guideline-search-backend", type=str, default="embedding",
                         choices=["lexical", "embedding"])
     parser.add_argument("--guideline-search", choices=["mandatory", "optional"],

@@ -72,14 +72,23 @@ GL, ES, RS = "GUIDELINE", "ENTITY SCHEMA", {}
 #
 # RE-PINNED 2026-11-13 (Anisia): entity types are written with underscores
 # everywhere (BIOTIC_PROPERTY), like relation names.
+# RE-PINNED 2026-11-13 (Anisia, prompt review B 8-10): adjectives and ordinals
+# are their own spans linked by HAS_PROPERTY unless a fixed term; ordinals are
+# QUANTITATIVE_PROPERTY, no longer dropped; coordinations always unrolled.
+# RE-PINNED 2026-11-13 (Anisia, prompt review C16): the opt-in flags
+# (relation_properties, split_counts, entity_ids, no_verb_entities,
+# pronoun_anchors) are removed; the rules are always on. These hashes equal the
+# old prompts rendered with all five flags on, i.e. what the pipeline already sent.
+# RE-PINNED 2026-11-13 (Anisia): lookup_precedent removed from the MoBiKo
+# Critic prompts (the old render here had precedent_memory=True by default).
 GOLDEN = {
-    "annotator_pipeline":           "174947a44653e33d",
-    "critic":                       "4051a5d5eb6ba7a5",
-    "critic_strict":                "669d7ae15dee08b1",
-    "adjudicator":                  "ed4e45f37fd7f338",
-    "annotator_coldstart":          "4f1c6cdc14b8bd64",
-    "critic_coldstart":             "9095dba4f66b876f",
-    "adjudicator_coldstart":        "9f0a8a737e5cd3e7",
+    "annotator_pipeline":           "494df6903be9d408",
+    "critic":                       "cf5f57311dcac47b",
+    "critic_strict":                "21a031ba11ab12ec",
+    "adjudicator":                  "50ae589864510b51",
+    "annotator_coldstart":          "aa8bc5632d534eab",
+    "critic_coldstart":             "8e42e9dc01da1f05",
+    "adjudicator_coldstart":        "92c1d1a592a91361",
 }
 
 RENDER = {

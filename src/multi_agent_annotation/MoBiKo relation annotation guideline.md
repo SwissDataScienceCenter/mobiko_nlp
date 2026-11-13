@@ -22,7 +22,7 @@ Every relation becomes an edge in the MoBiKo knowledge graph, so a relation shou
 
 | Relation | Definition | Example | Notes |
 | :---- | :---- | :---- | :---- |
-| HAS\_PROPERTY | Links an entity or process to a qualitative attribute or characteristic it has. | lake HAS\_PROPERTY temperature; plants HAS\_PROPERTY medicinal | Qualities only. Numbers use HAS\_VALUE. |
+| HAS\_PROPERTY | Links an entity, process or property to a qualitative attribute or characteristic it has. | lake HAS\_PROPERTY temperature; plants HAS\_PROPERTY medicinal | Qualities only. Numbers use HAS\_VALUE. |
 | HAS\_VALUE | Links an entity, property or measurement to its explicitly stated numeric value: a count, measure, percentage or range. | abundance HAS\_VALUE 200; species HAS\_VALUE 28; elevation HAS\_VALUE 2456 m | The number is its own QUANTITATIVE\_PROPERTY span (agreed 3 Nov). |
 | HAS\_ROLE | Links an entity to a functional, ecological or social role it fulfils. | mountain system HAS\_ROLE refuge; species HAS\_ROLE pollinator |  |
 | HAS\_PROCESS | Links an entity or property to a process or change it undergoes or carries out. | species richness HAS\_PROCESS decrease; plants HAS\_PROCESS growth | Attaches a change (increase, decline, shift) to the quantity that changes. |
@@ -114,7 +114,7 @@ Each relation has at most one property; most have none.
 * The number is its own span, split from what it counts or measures: "28 species of wildlife" → species HAS\_VALUE 28; "2447 domestic species observations" → domestic species observations HAS\_VALUE 2447.  
 * The unit stays with the number: "2456 m", "25%".  
 * Test statistics (p, r, t, R², F, AIC) are not annotated.  
-* plants HAS\_PROPERTY medicinal; correlation values HAS\_PROPERTY high.
+* plants HAS\_PROPERTY medicinal; elevation HAS\_PROPERTY high.
 
 ### **One property mention per bearer**
 
@@ -155,11 +155,11 @@ When the antecedent is in the **same** sentence, put the relation on the anteced
 
 ### **Verbs as entities**
 
-A verb is never an entity, in any form: finite ("declined"), participle ("detected", "trapped") or an -ing form used as a verb ("suppressing"). Do not annotate "crested porcupine OBJECT\_OF detected" or "savanna PARTICIPATES\_IN declined", where the verb is a node. Nouns that name a process stay entities ("migration", "decline", "dispersal"), and so do participles inside a fixed term ("protected area"). Instead:
+A verb in a tense form is never an entity: present, past or future ("declines", "declined", "is increasing", "will decline", "was detected"), or an -ing form used as the verb of a clause ("suppressing"). Do not annotate "crested porcupine OBJECT\_OF detected" or "savanna PARTICIPATES\_IN declined", where the verb is a node. Nouns that name a process stay entities ("migration", "decline", "dispersal"). A participle that modifies a noun is allowed, as a process or a property: "disappearing birds" → birds HAS\_PROCESS disappearing; "degraded habitats" → habitats HAS\_PROPERTY degraded; "protected area" stays one fixed term. Instead of a tense verb:
 
 1. **A study action** (detected, trapped, caught, recorded, collected, sampled, monitored): annotate the fact it reports. "the crested porcupine was only detected in the Montane Forest" → crested porcupine LOCATED\_IN Montane Forest \+ Exclusive.  
 2. **A change with a stated driver:** use the relation for the change. "richness declined with elevation" → richness DECREASES\_WITH elevation.  
-3. **A change with no driver:** attach the change as a noun with HAS\_PROCESS. The noun is an implied entity when the sentence has only the verb. "animals declined" → animals HAS\_PROCESS decline (implied).
+3. **A change with no driver:** attach the change as a noun with HAS\_PROCESS. The noun is an implied entity when the sentence has only the verb. "animals declined" → animals HAS\_PROCESS decline (implied); "biodiversity is increasing" → biodiversity HAS\_PROCESS increase (implied).
 
 OBJECT\_OF and PARTICIPATES\_IN take a process noun as their object ("seeds OBJECT\_OF dispersal", "common cranes PARTICIPATES\_IN migration"), never a verb.
 
@@ -190,12 +190,10 @@ Do not use LOCATED\_IN for containment that is not spatial: taxonomic or set mem
 
 **Rule: HAS\_PROPERTY Validity Constraints** The HAS\_PROPERTY relation is only valid when all of the following conditions are met:
 
-1. The subject span is an ENTITY or PROCESS (never a CONCEPT).  
-2. The object span is a PROPERTY (never a CONCEPT, ENTITY, or PROCESS).  
-3. The domain pairing is semantically and schema-compatible (e.g., SPATIAL\_ENTITY cannot hold ANTHROPOGENIC\_PROPERTY; BIOTIC\_ENTITY cannot hold CONCEPT).  
-4. The sentence explicitly states that the subject possesses, exhibits, or measures the property, rather than merely correlating with it, responding to it, or being described by an abstract theoretical construct. If any condition fails, do not annotate HAS\_PROPERTY: use the relation the sentence states (for example CORRELATES\_WITH), or no triplet.
+1. The object span is a PROPERTY (never a CONCEPT, ENTITY, or PROCESS).  
+2. The sentence explicitly states that the subject possesses, exhibits, or measures the property, rather than merely correlating with it, responding to it, or being described by an abstract theoretical construct. If any condition fails, do not annotate HAS\_PROPERTY: use the relation the sentence states (for example CORRELATES\_WITH), or no triplet.
 
-**Decision test:** Does the subject span represent an ENTITY or PROCESS (not CONCEPT)? Does the object span represent a PROPERTY (not CONCEPT/ENTITY/PROCESS)? Is the domain pairing logically compatible per schema rules (e.g., SPATIAL\_ENTITY cannot hold ANTHROPOGENIC\_PROPERTY)? Does the sentence explicitly state that the subject possesses or measures the property, rather than merely correlating with it or being described by an abstract concept? → If all conditions are met, HAS\_PROPERTY is valid; otherwise, no HAS\_PROPERTY.
+**Decision test:** Does the object span represent a PROPERTY (not CONCEPT/ENTITY/PROCESS)? Does the sentence explicitly state that the subject possesses or measures the property, rather than merely correlating with it or being described by an abstract concept? → If all conditions are met, HAS\_PROPERTY is valid; otherwise, no HAS\_PROPERTY.
 
-**Example (paraphrased):** The alpine meadows display high soil moisture content during spring melt. → \[alpine meadows\] HAS\_PROPERTY \[high soil moisture content\] → HAS\_PROPERTY
+**Example (paraphrased):** The alpine meadows display high soil moisture content during spring melt. → \[alpine meadows\], \[soil moisture content\], \[high\]; alpine meadows HAS\_PROPERTY soil moisture content; soil moisture content HAS\_PROPERTY high
 

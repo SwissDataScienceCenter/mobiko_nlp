@@ -290,11 +290,6 @@ def run_live(
     strict_critic: bool = False,
     guideline_search_mandatory: bool = True,
     include_relation_schema: bool = False,
-    relation_properties: bool = True,
-    split_counts: bool = True,
-    entity_ids: bool = True,
-    no_verb_entities: bool = True,
-    pronoun_anchors: bool = True,
     relation_guide_path: Path | None = None,
     tool_choice: str | None = None,
     annotator_max_tokens: int | None = None,
@@ -347,11 +342,6 @@ def run_live(
         context_radius=context_radius,
         nested_spans=nested_spans,
         include_relation_schema=include_relation_schema,
-        relation_properties=relation_properties,
-        split_counts=split_counts,
-        entity_ids=entity_ids,
-        no_verb_entities=no_verb_entities,
-        pronoun_anchors=pronoun_anchors,
         tool_choice=tool_choice,
         annotator_max_tokens=annotator_max_tokens,
         critic_max_tokens=critic_max_tokens,
@@ -459,7 +449,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--precedent-memory", action="store_true",
-        help="Enable cross-sentence precedent memory (lookup_precedent tool). "
+        help="Enable cross-sentence precedent memory: earlier adjudicated decisions "
+             "are shown to the Annotator. The lookup_precedent tool is CoNLL only. "
              "Default: disabled — not currently used.",
     )
     parser.add_argument(
@@ -514,34 +505,6 @@ def main() -> None:
              "effect on --corpus mobiko, whose prompts carry the relation guideline "
              "— the biodiversity schema is never pasted. CoNLL annotates no relations by default, so "
              "this matters only together with an explicit --schema.",
-    )
-    parser.add_argument(
-        "--no-relation-properties", action="store_true",
-        help="MoBiKo: do not ask the agents for relation properties (Negation, "
-             "Negative_polarity, Exclusive, Dominance — the annotation page's set). "
-             "Renders the prompts exactly as the frozen review pipeline did, for "
-             "re-running the archived design.",
-    )
-    parser.add_argument(
-        "--no-split-counts", action="store_true",
-        help="MoBiKo: do not tell the agents to split a number from the noun it "
-             "counts (\"28\" + \"species\"). With --no-relation-properties, "
-             "renders the prompts exactly as the frozen review pipeline did.",
-    )
-    parser.add_argument(
-        "--no-entity-ids", action="store_true",
-        help="MoBiKo: do not ask the agents for mention ids. Without them two "
-             "mentions of the same words in one sentence cannot be told apart.",
-    )
-    parser.add_argument(
-        "--allow-verb-entities", action="store_true",
-        help="MoBiKo: drop the rule that a verb is never an entity (\"porcupine "
-             "OBJECT_OF detected\"). On by default since 12 Nov 2026.",
-    )
-    parser.add_argument(
-        "--no-pronoun-anchors", action="store_true",
-        help="MoBiKo: do not annotate a pronoun whose antecedent is in an earlier "
-             "sentence. Without it, that sentence's relations are lost.",
     )
     parser.add_argument(
         "--resume", action="store_true",
@@ -661,11 +624,6 @@ def main() -> None:
             context_radius=args.context_radius,
             nested_spans=_resolve_nested_spans(args),
             include_relation_schema=args.relation_schema_in_prompt,
-            relation_properties=not args.no_relation_properties,
-            split_counts=not args.no_split_counts,
-            entity_ids=not args.no_entity_ids,
-            no_verb_entities=not args.allow_verb_entities,
-            pronoun_anchors=not args.no_pronoun_anchors,
             relation_guide_path=args.relation_guide,
             tool_choice=args.tool_choice,
             annotator_max_tokens=annotator_max_tokens,

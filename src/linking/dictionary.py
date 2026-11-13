@@ -109,7 +109,9 @@ class Dictionary:
                 if etype == UNIVERSAL_TYPE:
                     self._universal.add(source)
                 else:
-                    self._routing[etype].add(source)
+                    # Artifacts compiled before 2026-11-13 store spaced types
+                    # ("BIOTIC ENTITY"); key on the underscore form either way.
+                    self._routing[re.sub(r"[\s_]+", "_", etype.strip().upper())].add(source)
                 self._source_group[source] = group
 
     # ── construction ─────────────────────────────────────────────

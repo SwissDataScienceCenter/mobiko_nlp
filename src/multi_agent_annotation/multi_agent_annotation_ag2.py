@@ -13,7 +13,7 @@ Architecture:
 All three agents share registered tools:
     - schema_lookup      : validate (entity_type, entity_type) → allowed relations
     - guideline_search   : retrieve relevant sections from the labelling guideline
-    - lookup_precedent   : look up adjudicated decisions from earlier sentences this batch
+    - lookup_precedent   : look up adjudicated decisions from earlier sentences this batch (CoNLL only)
     - list_entity_types  : list all valid entity types from the schema
 """
 
@@ -2228,12 +2228,13 @@ class PrecedentStore:
         scored.sort(key=lambda x: -x[0])
         return [e for _, e in scored[:5]]
 
-    def to_context_block(self, max_entries: int = 20) -> str:
+    def to_context_block(self, max_entries: int = 20, tool: bool = True) -> str:
         """
         Produce a compact string for injection into the Annotator's
         task message.  Shows the most-applied authoritative precedents.
 
-        Returns an empty string if the store has no entries yet.
+        Returns an empty string if the store has no entries yet. ``tool``
+        says whether lookup_precedent is registered (CoNLL only).
         """
         if not self.entity_entries:
             return ""
@@ -2245,8 +2246,9 @@ class PrecedentStore:
 
         lines = ["## Established Precedents (apply these consistently across sentences)",
                  "These decisions were adjudicated in earlier sentences this batch. "
-                 "Apply them directly without re-deliberating — use lookup_precedent "
-                 "if you need to verify a specific span.\n"]
+                 "Apply them directly without re-deliberating"
+                 + (" — use lookup_precedent if you need to verify a specific span.\n"
+                    if tool else ".\n")]
 
         for e in sorted_entries:
             freq = f" (×{e.times_applied})" if e.times_applied > 0 else ""
@@ -2706,28 +2708,6 @@ class MultiAgentAnnotator:
         # default, but can be handed one explicitly via --schema, and its prompts
         # still render it, so the flag stays meaningful there.
         include_relation_schema: bool = False,
-        # MoBiKo only. Agents annotate relation properties ("Negation",
-        # "Negative_polarity", ...) the way Mark and Davnah do on the annotation
-        # page. False renders the prompts byte-identical to the frozen review
-        # pipeline (tests/test_review_pipeline_frozen.py), which is how archived
-        # runs stay reproducible; the output schema accepts `property` either way.
-        relation_properties: bool = True,
-        # MoBiKo only. Numbers are split from the noun they count ("28" +
-        # "species"), as decided with the annotators on 3 Nov 2026. Off renders
-        # the frozen review prompts, like relation_properties.
-        split_counts: bool = True,
-        # MoBiKo only. Entities carry a mention id and relations name their
-        # arguments by it, so two same-text mentions (one implied "elevation"
-        # per site, decided 3 Nov 2026) stay two. Off renders the frozen prompts.
-        entity_ids: bool = True,
-        # MoBiKo only. A verb is never an entity; a change with no driver becomes
-        # HAS_PROCESS + the process noun (decided 12 Nov 2026). Off renders the
-        # frozen prompts.
-        no_verb_entities: bool = True,
-        # MoBiKo only. A pronoun whose antecedent is in an earlier sentence is a
-        # span carrying its sentence's relations, typed as the antecedent; the
-        # graph moves them onto the antecedent (decided 12 Nov 2026).
-        pronoun_anchors: bool = True,
         tool_choice: Optional[str] = None,
         annotator_temperature: Optional[float] = None,
         critic_temperature: Optional[float] = None,
@@ -3082,13 +3062,9 @@ class MultiAgentAnnotator:
         if prompt_set == "conll":
             _rel_prompt_kwargs = {"include_relation_schema": include_relation_schema}
         else:
-            _rel_prompt_kwargs = {
-                "relation_properties": relation_properties,
-                "split_counts": split_counts,
-                "entity_ids": entity_ids,
-                "no_verb_entities": no_verb_entities,
-                "pronoun_anchors": pronoun_anchors,
-            }
+            # MoBiKo: relation properties, split counts, mention ids, the verb
+            # rule and pronoun anchors are always in the prompts (13 Nov 2026).
+            _rel_prompt_kwargs = {}
 
         # guideline_search settings go only to the CoNLL prompts, and only to
         # the functions that declare them (see _accepted below).
@@ -3114,9 +3090,12 @@ class MultiAgentAnnotator:
                                          **_accepted(_critic_prompt_fn, _gs_kwargs))
             critic_is_done = annotator_is_done
         else:
+            # Only the CoNLL Critic prompts take precedent_memory: MoBiKo has no
+            # lookup_precedent tool (removed 2026-11-13).
             _critic_prompt_kwargs = dict(_rel_prompt_kwargs,
                                          **_accepted(_critic_prompt_fn, _gs_kwargs),
-                                         precedent_memory=use_precedent_memory)
+                                         **_accepted(_critic_prompt_fn, {
+                                             "precedent_memory": use_precedent_memory}))
 
         # ── Create agents ────────────────────────────────────
         self.annotator = ConversableAgent(
@@ -3167,7 +3146,11 @@ class MultiAgentAnnotator:
         self.adj_executor        = _make_executor("AdjudicatorExecutor", adjudicator_is_done)
 
         # ── Register tools ───────────────────────────────────
-        if use_precedent_memory:
+        # lookup_precedent: CoNLL only, and only with precedent memory on.
+        # MoBiKo dropped it 2026-11-13; with --precedent-memory a MoBiKo run
+        # still shows the Annotator the established precedents in its task
+        # message (PrecedentStore.to_context_block).
+        if use_precedent_memory and prompt_set == "conll":
             annotator_tools = ANNOTATOR_TOOL_FUNCTIONS
             critic_tools = CRITIC_TOOL_FUNCTIONS
         else:
@@ -3189,6 +3172,7 @@ class MultiAgentAnnotator:
         if prompt_set != "conll":
             annotator_tools = [t for t in annotator_tools if t[0] is not schema_lookup]
             critic_tools = [t for t in critic_tools if t[0] is not schema_lookup]
+        self._precedent_tool = any(t[0] is lookup_precedent for t in annotator_tools)
         _register_tools_on_agents(self.annotator,  self.annotator_executor, annotator_tools)
         _register_tools_on_agents(self.critic,     self.critic_executor,    critic_tools)
         _register_tools_on_agents(self.adjudicator, self.adj_executor,      critic_tools)
@@ -3224,11 +3208,6 @@ class MultiAgentAnnotator:
                                      if self.relation_guideline_path else None),
             relation_guideline_hash=(_guideline_sections_hash(relation_guideline_sections)
                                      if relation_guideline_sections else None),
-            relation_properties=relation_properties and prompt_set != "conll",
-            split_counts=split_counts and prompt_set != "conll",
-            entity_ids=entity_ids and prompt_set != "conll",
-            no_verb_entities=no_verb_entities and prompt_set != "conll",
-            pronoun_anchors=pronoun_anchors and prompt_set != "conll",
             entity_types=list(entity_types_list) if entity_types_list else None,
             prompt_set=prompt_set,
             single_pass=single_pass,
@@ -3284,14 +3263,6 @@ class MultiAgentAnnotator:
             # The narrative relation guideline in the prompts (None = none).
             "relation_guideline_path": cfg.get("relation_guideline_path"),
             "relation_guideline_hash": cfg.get("relation_guideline_hash"),
-            # Whether the agents were asked for relation properties. A run without
-            # them has `property` = "" everywhere, which must not be read as "no
-            # relation in this run was negated".
-            "relation_properties": bool(cfg.get("relation_properties")),
-            "split_counts": bool(cfg.get("split_counts")),
-            "entity_ids": bool(cfg.get("entity_ids")),
-            "no_verb_entities": bool(cfg.get("no_verb_entities")),
-            "pronoun_anchors": bool(cfg.get("pronoun_anchors")),
             "entity_types": cfg.get("entity_types"),
             # Which prompt templates the agents actually ran with. Two corpora with
             # structurally parallel but textually different prompts means a run is
@@ -3663,7 +3634,7 @@ class MultiAgentAnnotator:
 
         # Inject precedent context if the store has entries from earlier sentences
         precedent_block = (
-            self.precedent_store.to_context_block()
+            self.precedent_store.to_context_block(tool=self._precedent_tool)
             if self.precedent_store is not None else ""
         )
         if precedent_block:
