@@ -40,10 +40,10 @@ Identity is the FULL entity label; the ontology link is what is shared
 The label schema has two layers (MoBiKo_label_guidance_v4, "Step 2"): an
 ontological **role** — entity, process, property, concept — and a **domain** —
 abiotic, biotic, anthropogenic, spatial, temporal, quantitative, qualitative.
-"BIOTIC ENTITY" is the pair.
+"BIOTIC_ENTITY" is the pair.
 
-Identity keys on the **pair**. `habitat` typed ABIOTIC ENTITY, BIOTIC ENTITY and
-SPATIAL ENTITY is three nodes, one per label — and all three carry the same
+Identity keys on the **pair**. `habitat` typed ABIOTIC_ENTITY, BIOTIC_ENTITY and
+SPATIAL_ENTITY is three nodes, one per label — and all three carry the same
 ``authority_uri``, ENVO:01000739, so the ontological entity they share is
 explicit rather than implied (decision, 7 Sep, superseding the role-only key
 tried earlier the same day). In RDF that is three nodes with `skos:exactMatch`
@@ -77,6 +77,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
@@ -93,7 +94,7 @@ ID_LEN = 12
 ROLES = frozenset({"ENTITY", "PROCESS", "PROPERTY", "CONCEPT"})
 
 # Determiners only. Quantifiers ("all", "many", "several") are NOT stripped:
-# the schema types them as QUANTITATIVE PROPERTY in their own right, so treating
+# the schema types them as QUANTITATIVE_PROPERTY in their own right, so treating
 # "all species" as "species" would discard a distinction the annotators drew.
 _DETERMINERS = frozenset({"the", "a", "an", "this", "that", "these", "those"})
 
@@ -177,7 +178,7 @@ def singular_form(text: str) -> Optional[str]:
 
 
 def split_entity_type(entity_type: str) -> Tuple[str, Optional[str]]:
-    """(role, domain) for a canonicalised label. "BIOTIC ENTITY" -> ("ENTITY", "BIOTIC").
+    """(role, domain) for a canonicalised label. "BIOTIC_ENTITY" -> ("ENTITY", "BIOTIC").
 
     An off-schema label whose last word is not a known role is returned whole as
     the role, with no domain. That keeps it distinct rather than guessing which
@@ -185,10 +186,10 @@ def split_entity_type(entity_type: str) -> Tuple[str, Optional[str]]:
     when it surfaces an unknown label instead of repairing it. The gold carries
     a handful: NEGATION, CHANGE, QUANTITATIVE CHANGE, COMPARATIVE PROPERTY.
     """
-    label = (entity_type or "").strip().upper()
+    label = re.sub(r"[\s_]+", "_", (entity_type or "").strip().upper())
     if not label:
         return "", None
-    head, _, last = label.rpartition(" ")
+    head, _, last = label.rpartition("_")
     if last in ROLES:
         return last, (head or None)
     return label, None
@@ -207,7 +208,7 @@ def content_key(text: str, entity_type: str) -> Tuple[str, Tuple[str, ...]]:
     while tokens and tokens[0] in _DETERMINERS:
         tokens = tokens[1:]
     tokens = [t for t in tokens if t not in _FUNCTION_WORDS] or tokens
-    return ((entity_type or "").strip().upper(),
+    return (re.sub(r"[\s_]+", "_", (entity_type or "").strip().upper()),
             tuple(sorted(_lemma(t) for t in tokens)))
 
 
@@ -277,7 +278,7 @@ def build_clusters(mentions: Iterable[Tuple[str, str, str, str]]) -> Dict[str, C
         if c is None:
             c = clusters[eid] = Cluster(entity_id=eid, role=split_entity_type(key[0])[0],
                                         key=key[1], label=text)
-        c.entity_types[(etype or "").strip().upper()] += 1
+        c.entity_types[re.sub(r"[\s_]+", "_", (etype or "").strip().upper())] += 1
         c.surface_forms[text] += 1
         c.mention_uids.append(uid)
         if doc_id:
@@ -320,8 +321,8 @@ def link_signatures(signatures: Iterable[Tuple[object, object]]) -> Dict[object,
       * Content key alone loses what grounding merges. `Vietnam` and `Viet Nam`
         have different words and are one place; `Diptera` and `flies` likewise.
       * Grounding alone loses what the key merges, and splits on an accident.
-        `mountains` typed ABIOTIC ENTITY grounds to ENVO while `mountains`
-        typed SPATIAL ENTITY does not, so the same word in the same role became
+        `mountains` typed ABIOTIC_ENTITY grounds to ENVO while `mountains`
+        typed SPATIAL_ENTITY does not, so the same word in the same role became
         two entities — 26 mentions of the gold did this.
 
     Treating both as evidence of one identity and taking connected components

@@ -57,8 +57,6 @@ from src.multi_agent_annotation.multi_agent_annotation_ag2 import (
     _fill_char_offsets,
     schema_lookup,
     guideline_search,
-    relation_search,
-    list_relation_types,
     load_relation_guide,
     off_schema_relation_report,
     off_schema_property_report,
@@ -227,8 +225,8 @@ def run_dry(schema_path: Path, seeds_path: Path, guideline_search_backend: str =
         print(f"       {t}")
 
     # schema_lookup tool
-    result = json.loads(schema_lookup("BIOTIC ENTITY", "SPATIAL ENTITY"))
-    print(f"\n[OK] schema_lookup(BIOTIC ENTITY, SPATIAL ENTITY):")
+    result = json.loads(schema_lookup("BIOTIC_ENTITY", "SPATIAL_ENTITY"))
+    print(f"\n[OK] schema_lookup(BIOTIC_ENTITY, SPATIAL_ENTITY):")
     print(f"     forward relations: {result['valid_relations_forward']}")
 
     # guideline_search tool — verify embedding backend and result quality
@@ -262,21 +260,6 @@ def run_dry(schema_path: Path, seeds_path: Path, guideline_search_backend: str =
     if not dry_run_ok:
         raise RuntimeError("Embedding guideline_search check failed — see [FAIL] lines above.")
 
-    # relation tools — the relation vocabulary reaches the agents ONLY through
-    # these, so a dry run that cannot answer here is a run that cannot annotate
-    # relations at all.
-    rel_types = json.loads(list_relation_types())
-    print(f"\n[OK] list_relation_types() -> {len(rel_types)} relations")
-    print("     " + ", ".join(rel_types[:8]) + (" ..." if len(rel_types) > 8 else ""))
-    for _q in ("CAUSES", "one thing makes another possible"):
-        _r = json.loads(relation_search(_q))
-        _hits = [h["title"] for h in _r["results"]]
-        if rel_types and not _hits:
-            print(f"[FAIL] relation_search({_q!r}) -> no match via {_r['backend']}")
-            dry_run_ok = False
-        else:
-            print(f"[OK] relation_search({_q!r}) -> {_hits} via {_r['backend']}")
-
     # consistency_check tool
     consistency_query = "species of vascular plants"
     matches = json.loads(consistency_check(consistency_query))
@@ -306,11 +289,12 @@ def run_live(
     request_timeout: int = 600,
     strict_critic: bool = False,
     guideline_search_mandatory: bool = True,
-    relation_search_mandatory: bool = True,
     include_relation_schema: bool = False,
     relation_properties: bool = True,
     split_counts: bool = True,
     entity_ids: bool = True,
+    no_verb_entities: bool = True,
+    pronoun_anchors: bool = True,
     relation_guide_path: Path | None = None,
     tool_choice: str | None = None,
     annotator_max_tokens: int | None = None,
@@ -362,11 +346,12 @@ def run_live(
         deliberation_mode=deliberation_mode,
         context_radius=context_radius,
         nested_spans=nested_spans,
-        relation_search_mandatory=relation_search_mandatory,
         include_relation_schema=include_relation_schema,
         relation_properties=relation_properties,
         split_counts=split_counts,
         entity_ids=entity_ids,
+        no_verb_entities=no_verb_entities,
+        pronoun_anchors=pronoun_anchors,
         tool_choice=tool_choice,
         annotator_max_tokens=annotator_max_tokens,
         critic_max_tokens=critic_max_tokens,
@@ -470,7 +455,7 @@ def main() -> None:
     parser.add_argument(
         "--guideline-search-backend", type=str, default="embedding",
         choices=["lexical", "embedding"],
-        help="Backend for guideline_search tool (default: embedding).",
+        help="Backend for the guideline_search tool (CoNLL only; default: embedding).",
     )
     parser.add_argument(
         "--precedent-memory", action="store_true",
@@ -517,33 +502,17 @@ def main() -> None:
     parser.add_argument(
         "--guideline-search", choices=["mandatory", "optional", "off"],
         default="optional",
-        help="Whether Annotator/Critic MUST call guideline_search before assigning/judging "
-             "each entity type ('mandatory') or only when a label is unclear "
-             "('optional', default). The full guideline is already injected into the system "
-             "prompt, so 'optional' avoids redundant tool calls/latency; use 'mandatory' only "
-             "if you specifically want forced per-span guideline retrieval. 'off' "
-             "unregisters the tool and removes every mention of it from the "
-             "prompts: the whole guideline corpus is 18KB (~4.5k tokens), so "
-             "retrieval over it answers a context-limit problem that does not "
-             "exist, and compliance varied so much by model (490-690 calls per "
-             "run on some, 0-2 on others) that it became an uncontrolled "
-             "information asymmetry inside a model comparison.",
-    )
-    parser.add_argument(
-        "--relation-search", choices=["mandatory", "optional"], default="optional",
-        help="Whether Annotator/Critic MUST call relation_search for every label "
-             "('mandatory') or only when unsure ('optional', default). The relation "
-             "NAMES are listed in the system prompt, so the agents already know the "
-             "option set and a forced per-relation lookup mostly buys latency — the "
-             "same reasoning as --guideline-search. The DEFINITIONS are still tool-only. "
-             "Ignored when --no-relation-guide leaves no guide to search.",
+        help="CoNLL only: whether Annotator/Critic MUST call guideline_search "
+             "('mandatory'), call it when unsure ('optional', default), or do not "
+             "have it ('off'). MoBiKo has no guideline_search: every role gets the "
+             "decision table, the entity guideline and the relation guideline in "
+             "full, and this option is ignored.",
     )
     parser.add_argument(
         "--relation-schema-in-prompt", action="store_true",
         help="CoNLL only: paste the relation schema into the system prompts. Has no "
-             "effect on --corpus mobiko, whose prompts carry the relation NAME list "
-             "and reach definitions through relation_search — the biodiversity "
-             "schema is never pasted. CoNLL annotates no relations by default, so "
+             "effect on --corpus mobiko, whose prompts carry the relation guideline "
+             "— the biodiversity schema is never pasted. CoNLL annotates no relations by default, so "
              "this matters only together with an explicit --schema.",
     )
     parser.add_argument(
@@ -563,6 +532,16 @@ def main() -> None:
         "--no-entity-ids", action="store_true",
         help="MoBiKo: do not ask the agents for mention ids. Without them two "
              "mentions of the same words in one sentence cannot be told apart.",
+    )
+    parser.add_argument(
+        "--allow-verb-entities", action="store_true",
+        help="MoBiKo: drop the rule that a verb is never an entity (\"porcupine "
+             "OBJECT_OF detected\"). On by default since 12 Nov 2026.",
+    )
+    parser.add_argument(
+        "--no-pronoun-anchors", action="store_true",
+        help="MoBiKo: do not annotate a pronoun whose antecedent is in an earlier "
+             "sentence. Without it, that sentence's relations are lost.",
     )
     parser.add_argument(
         "--resume", action="store_true",
@@ -681,11 +660,12 @@ def main() -> None:
             deliberation_mode=args.deliberation_mode,
             context_radius=args.context_radius,
             nested_spans=_resolve_nested_spans(args),
-            relation_search_mandatory=(args.relation_search == "mandatory"),
             include_relation_schema=args.relation_schema_in_prompt,
             relation_properties=not args.no_relation_properties,
             split_counts=not args.no_split_counts,
             entity_ids=not args.no_entity_ids,
+            no_verb_entities=not args.allow_verb_entities,
+            pronoun_anchors=not args.no_pronoun_anchors,
             relation_guide_path=args.relation_guide,
             tool_choice=args.tool_choice,
             annotator_max_tokens=annotator_max_tokens,
@@ -717,10 +697,8 @@ def main() -> None:
             print("\n[OK] All emitted entity labels are schema-valid "
                   "(canonicaliser repaired any formatting drift).")
 
-        # Same report for the other vocabulary. The relation guide is a CLOSED
-        # set reachable only through relation_search, so a label outside it means
-        # an agent emitted a relation it never looked up — the failure mode the
-        # tool exists to prevent, and worth naming rather than counting silently.
+        # Same report for relations: a label outside the relation guideline's
+        # list is a new relation name the agent made up. Named, not just counted.
         off_relations = off_schema_relation_report()
         if off_relations:
             total = sum(off_relations.values())
@@ -728,9 +706,8 @@ def main() -> None:
                   f"that are not in the relation guide:")
             for label, count in off_relations.items():
                 print(f"         {label!r} x{count}")
-            print("       They were kept, not dropped. Each is a relation the agent "
-                  "did not obtain from relation_search — check that the tool is "
-                  "registered and that --relation-search is 'mandatory'.")
+            print("       They were kept, not dropped. Each is a relation name "
+                  "that is not in the relation guideline.")
 
         off_props = off_schema_property_report()
         if off_props:

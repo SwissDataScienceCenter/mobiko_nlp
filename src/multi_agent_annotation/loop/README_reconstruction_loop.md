@@ -158,8 +158,8 @@ system prompts; the schema is still loaded from `--schema` and served by `schema
 
 ```json
 [
-  {"id": "abiotic_vs_concept", "labels": ["ABIOTIC ENTITY", "CONCEPT"],
-   "rule": "A measured/named physical thing is ABIOTIC ENTITY; an abstract construct is CONCEPT."}
+  {"id": "abiotic_vs_concept", "labels": ["ABIOTIC_ENTITY", "CONCEPT"],
+   "rule": "A measured/named physical thing is ABIOTIC_ENTITY; an abstract construct is CONCEPT."}
 ]
 ```
 

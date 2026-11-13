@@ -20,7 +20,7 @@ Design notes on the two settings that are easy to get wrong:
 
   include_relation_schema  No longer an arm on this grid. The MoBiKo prompts
       cannot paste a relation schema at all now — the vocabulary reaches the
-      agents as a name list plus relation_search — so the setting is inert here
+      agents through the relation guideline — so the setting is inert here
       and is not declared. It survives for CoNLL, whose prompts still render a
       schema when one is passed. Kept in this note because runs made before the
       change carry the key in run_meta and differ on it: False on the DeepSeek
@@ -227,12 +227,6 @@ FLAGS = {
     # models into a launch.
     "deliberation_mode": "review",
     "context_radius": 1,
-    # The relation NAMES are in the prompt and their definitions are behind
-    # relation_search; "optional" lets an agent look one up when unsure rather
-    # than forcing a call per relation. Declared here because it changes what the
-    # agents can produce, which is exactly the kind of setting that used to live
-    # only in a file name.
-    "relation_search": "optional",
     "guideline_search": "optional",
     "guideline_search_backend": "embedding",
 }
@@ -267,7 +261,6 @@ def build_command(model: str, arm: str, rep: int,
         "--tool-choice", flags["tool_choice"],
         "--guideline-search", flags["guideline_search"],
         "--deliberation-mode", flags["deliberation_mode"],
-        "--relation-search", flags["relation_search"],
         "--guideline-search-backend", flags["guideline_search_backend"],
     ]
     # Store-true flags: pass only when enabled, and never rely on the default.

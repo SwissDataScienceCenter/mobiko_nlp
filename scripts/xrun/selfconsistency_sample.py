@@ -148,8 +148,7 @@ def main() -> None:
     ap.add_argument("--relation-schema-in-prompt", action="store_true",
                     help="CoNLL only: paste the '## Relation Schema' section into the "
                          "annotator system prompt. Inert on --corpus mobiko, whose "
-                         "prompts carry the relation NAME list and reach definitions "
-                         "through relation_search. Same flag and meaning as demo_ag2.py.")
+                         "prompts carry the relation guideline. Same flag and meaning as demo_ag2.py.")
     ap.add_argument("--resume", action="store_true",
                     help="skip sentences already in the output file")
     ap.add_argument("--progress-file", type=Path, default=None,

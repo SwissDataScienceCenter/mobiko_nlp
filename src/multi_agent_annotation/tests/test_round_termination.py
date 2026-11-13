@@ -35,14 +35,14 @@ for _p in (_PKG, _PKG / "evaluation"):
 import multi_agent_annotation_ag2 as M  # noqa: E402
 
 ANNOTATION_JSON = (
-    '{"entities": [{"text": "centres", "entity_type": "SPATIAL ENTITY", '
+    '{"entities": [{"text": "centres", "entity_type": "SPATIAL_ENTITY", '
     '"confidence": 0.9}], "relations": [], "uncertain_cases": [], '
     '"reasoning": "ok"}'
 )
 CRITIC_JSON = (
-    '{"agreements": [{"target": "centres", "label": "SPATIAL ENTITY"}], '
-    '"disagreements": [{"target": "areas", "annotator_label": "SPATIAL ENTITY", '
-    '"proposed_label": "ABIOTIC ENTITY", "severity": "major"}], '
+    '{"agreements": [{"target": "centres", "label": "SPATIAL_ENTITY"}], '
+    '"disagreements": [{"target": "areas", "annotator_label": "SPATIAL_ENTITY", '
+    '"proposed_label": "ABIOTIC_ENTITY", "severity": "major"}], '
     '"missing_annotations": [], "reasoning": "ok"}'
 )
 

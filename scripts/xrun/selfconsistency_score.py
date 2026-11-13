@@ -441,7 +441,7 @@ def self_test():
     def s(label_a, label_b):
         return [{"text": "alpha", "entity_type": label_a},
                 {"text": "beta", "entity_type": label_b}]
-    samples = [s("BIOTIC ENTITY", "BIOTIC ENTITY" if i < 5 else "BIOTIC PROPERTY")
+    samples = [s("BIOTIC_ENTITY", "BIOTIC_ENTITY" if i < 5 else "BIOTIC_PROPERTY")
                for i in range(K)]
     dists = span_distributions(samples, min_detections=5)
     a, b = dists["alpha"], dists["beta"]
@@ -452,8 +452,8 @@ def self_test():
     assert abs(b["label_entropy"] - math.log(2)) < 1e-9, b
     assert a["detection_rate"] == 1.0 and b["detection_rate"] == 1.0
     # a span seen in only 2 of 10 samples is a detection event, not a typing one
-    partial = [s("BIOTIC ENTITY", "BIOTIC ENTITY") if i < 2
-               else [{"text": "alpha", "entity_type": "BIOTIC ENTITY"}] for i in range(K)]
+    partial = [s("BIOTIC_ENTITY", "BIOTIC_ENTITY") if i < 2
+               else [{"text": "alpha", "entity_type": "BIOTIC_ENTITY"}] for i in range(K)]
     d2 = span_distributions(partial, min_detections=5)
     assert d2["beta"]["usable_for_typing"] is False, d2["beta"]
     assert abs(d2["beta"]["detection_rate"] - 0.2) < 1e-9, d2["beta"]

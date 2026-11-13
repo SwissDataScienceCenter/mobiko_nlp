@@ -58,7 +58,7 @@ import streamlit as st
 # ------------------------------------------------------------------ #
 
 # The relation vocabulary, mirroring src/multi_agent_annotation/Relation schema.csv
-# — the same closed set the pipeline serves through its relation_search tool, so
+# — the same set the pipeline checks relation labels against, so
 # what a model can emit is what an annotator can pick.
 #
 # Inlined rather than read from that CSV because the deployment copies only this
@@ -127,28 +127,38 @@ _NO_PROPERTY = "(none)"
 # Chosen to be distinct but soft; same palette as the NER mockup.
 _TYPE_COLORS: Dict[str, Tuple[str, str]] = {
     # (background, text-on-background)
-    "BIOTIC ENTITY":              ("#a5d6a7", "#1b5e20"),
-    "BIOTIC PROCESS":             ("#b2dfdb", "#004d40"),
-    "BIOTIC PROPERTY":            ("#80cbc4", "#003d33"),
-    "ABIOTIC ENTITY":             ("#b2ebf2", "#006064"),
-    "ABIOTIC PROCESS":            ("#b3e5fc", "#01579b"),
-    "ABIOTIC PROPERTY":           ("#81d4fa", "#014e89"),
-    "SPATIAL ENTITY":             ("#ffe0b2", "#bf360c"),
-    "SPATIAL PROPERTY":           ("#ffcc80", "#a33000"),
-    "TEMPORAL ENTITY":            ("#e1bee7", "#4a148c"),
-    "TEMPORAL PROPERTY":          ("#ce93d8", "#38006b"),
-    "ANTHROPOGENIC ENTITY":       ("#f8bbd0", "#880e4f"),
-    "ANTHROPOGENIC PROCESS":      ("#f48fb1", "#6d0f40"),
-    "ANTHROPOGENIC PROPERTY":     ("#f06292", "#560a30"),
-    "QUALITATIVE PROPERTY":       ("#f8bbd0", "#880e4f"),
-    "QUANTITATIVE PROPERTY":      ("#b2ebf2", "#006064"),
+    "BIOTIC_ENTITY":              ("#a5d6a7", "#1b5e20"),
+    "BIOTIC_PROCESS":             ("#b2dfdb", "#004d40"),
+    "BIOTIC_PROPERTY":            ("#80cbc4", "#003d33"),
+    "ABIOTIC_ENTITY":             ("#b2ebf2", "#006064"),
+    "ABIOTIC_PROCESS":            ("#b3e5fc", "#01579b"),
+    "ABIOTIC_PROPERTY":           ("#81d4fa", "#014e89"),
+    "SPATIAL_ENTITY":             ("#ffe0b2", "#bf360c"),
+    "SPATIAL_PROPERTY":           ("#ffcc80", "#a33000"),
+    "TEMPORAL_ENTITY":            ("#e1bee7", "#4a148c"),
+    "TEMPORAL_PROPERTY":          ("#ce93d8", "#38006b"),
+    "ANTHROPOGENIC_ENTITY":       ("#f8bbd0", "#880e4f"),
+    "ANTHROPOGENIC_PROCESS":      ("#f48fb1", "#6d0f40"),
+    "ANTHROPOGENIC_PROPERTY":     ("#f06292", "#560a30"),
+    "QUALITATIVE_PROPERTY":       ("#f8bbd0", "#880e4f"),
+    "QUANTITATIVE_PROPERTY":      ("#b2ebf2", "#006064"),
     "CONCEPT":                    ("#c8e6c9", "#1b5e20"),
 }
 _DEFAULT_COLOR = ("#e0e0e0", "#333333")
 
 
+def _canon_known_type(entity_type):
+    """A schema type in today's spelling. Files saved before 2026-11-13 write
+    "BIOTIC ENTITY"; it is read as "BIOTIC_ENTITY". Anything that is not one of
+    the schema types (a custom type) is returned unchanged."""
+    if not isinstance(entity_type, str):
+        return entity_type
+    u = re_mod.sub(r"[\s_]+", "_", entity_type.strip()).upper()
+    return u if u in _TYPE_COLORS else entity_type
+
+
 def _span_color(entity_type: str) -> Tuple[str, str]:
-    return _TYPE_COLORS.get(entity_type, _DEFAULT_COLOR)
+    return _TYPE_COLORS.get(_canon_known_type(entity_type), _DEFAULT_COLOR)
 
 
 # ------------------------------------------------------------------ #
@@ -1023,6 +1033,14 @@ def load_json_grouped(file_buffer) -> Dict:
     for rec in records:
         doc_id = rec.get("doc_id", "unknown")
         for i, sent in enumerate(rec.get("sentences", [])):
+            for sp in sent.get("spans", []) or []:
+                if isinstance(sp, dict) and sp.get("type"):
+                    sp["type"] = _canon_known_type(sp["type"])
+            for rel in sent.get("relations", []) or []:
+                if isinstance(rel, dict):
+                    for k in ("e1_type", "e2_type"):
+                        if rel.get(k):
+                            rel[k] = _canon_known_type(rel[k])
             spans_by_key[(doc_id, i)].append(sent)
 
     return spans_by_key
@@ -1256,9 +1274,9 @@ def _get_text(model: Dict, key: Tuple) -> str:
 
 def _normalize_entity_type(text: str) -> str:
     """Normalize a free-typed entity type to the schema's convention
-    (upper case, single spaces), e.g. "biotic  entity" -> "BIOTIC ENTITY"."""
+    (upper case, words joined by underscores), e.g. "biotic  entity" -> "BIOTIC_ENTITY"."""
     safe = re_mod.sub(r"[^A-Za-z0-9 _-]+", " ", text)
-    return re_mod.sub(r"\s+", " ", safe).strip().upper()
+    return re_mod.sub(r"[\s_]+", "_", safe).strip("_").upper()
 
 
 def _off(sp: Dict, field: str, default: int = -1) -> int:
@@ -1811,7 +1829,7 @@ def _entity_type_picker(sp_type: str, key_root: str,
     if sel != _CUSTOM_TYPE_SENTINEL:
         return sel
     typed = st.text_input(
-        "New entity type (e.g. BIOTIC COLLECTIVE ENTITY)",
+        "New entity type (e.g. BIOTIC_COLLECTIVE_ENTITY)",
         key=f"{key_root}_type_custom",
     )
     new_type = _normalize_entity_type(typed)

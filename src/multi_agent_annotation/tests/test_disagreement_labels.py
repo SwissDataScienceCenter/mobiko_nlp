@@ -58,8 +58,8 @@ def _proposed(value: str) -> str:
 # ------------------------------------------------------------------ #
 
 @pytest.mark.parametrize("raw,expected", [
-    ("BIOTIC_ENTITY", "BIOTIC ENTITY"),
-    ("anthropogenic property", "ANTHROPOGENIC PROPERTY"),
+    ("BIOTIC_ENTITY", "BIOTIC_ENTITY"),
+    ("anthropogenic property", "ANTHROPOGENIC_PROPERTY"),
 ])
 def test_entity_types_are_canonicalised(raw, expected):
     assert _proposed(raw) == expected
@@ -88,8 +88,8 @@ def test_removal_verdicts_map_onto_the_sentinel(raw):
 def test_genuine_garbage_is_still_reported():
     """The report must keep working for values that are none of the three kinds."""
     out = _proposed("pests HAS_PROPERTY distribution patterns")
-    assert out == "PESTS HAS PROPERTY DISTRIBUTION PATTERNS"
-    assert M.off_schema_label_report() == {"PESTS HAS PROPERTY DISTRIBUTION PATTERNS": 1}
+    assert out == "PESTS_HAS_PROPERTY_DISTRIBUTION_PATTERNS"
+    assert M.off_schema_label_report() == {"PESTS_HAS_PROPERTY_DISTRIBUTION_PATTERNS": 1}
 
 
 # ------------------------------------------------------------------ #
@@ -97,8 +97,8 @@ def test_genuine_garbage_is_still_reported():
 # ------------------------------------------------------------------ #
 
 def _relation():
-    return M.RelationFlat(relation="USES", e1_text="growers", e1_type="ANTHROPOGENIC ENTITY",
-                          e2_text="fruits", e2_type="BIOTIC ENTITY")
+    return M.RelationFlat(relation="USES", e1_text="growers", e1_type="ANTHROPOGENIC_ENTITY",
+                          e2_text="fruits", e2_type="BIOTIC_ENTITY")
 
 
 @pytest.mark.parametrize("verdict", ["invalid", "REMOVE", "REMOVE_SPAN", "none"])
@@ -127,7 +127,7 @@ def test_a_relabel_is_not_a_removal():
 ])
 def test_critic_prompts_document_the_sentinel(builder):
     import prompts
-    msg = getattr(prompts, builder)("GL", "ES", {}, relation_types=["AFFECTS", "CAUSES"])
+    msg = getattr(prompts, builder)("GL", "ES", {})
     assert '"invalid"' in msg, "the removal sentinel must be documented"
     assert '"proposed_label": "invalid"' in msg, "and shown in the JSON example"
     assert "ENTITY TYPE" in msg and "RELATION NAME" in msg, \

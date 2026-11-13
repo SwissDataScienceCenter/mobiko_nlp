@@ -78,12 +78,12 @@ def parse_one_line_definitions() -> Dict[str, str]:
         m = line_re.match(line)
         if not m:
             continue
-        label = re.sub(r"\s+", " ", m.group(1).strip()).upper()
+        label = re.sub(r"[\s_]+", "_", m.group(1).strip()).upper()
         defs[label] = _strip_examples(m.group(2))
 
     out: Dict[str, str] = {}
     for t in SCHEMA_BIODIV_LIST:
-        key = re.sub(r"\s+", " ", t.strip()).upper()
+        key = re.sub(r"[\s_]+", "_", t.strip()).upper()
         out[key] = defs.get(key) or _FALLBACK_DEFINITIONS.get(key, "")
         if not out[key]:
             raise ValueError(f"No one-line definition available for type {key!r}.")
@@ -102,7 +102,7 @@ def build_g0_markdown(definitions: Dict[str, str], today: str = "") -> str:
         note += f"\n_Generated {today}._\n"
     lines: List[str] = [header, note, "\n## Entity types\n"]
     for t in SCHEMA_BIODIV_LIST:
-        key = re.sub(r"\s+", " ", t.strip()).upper()
+        key = re.sub(r"[\s_]+", "_", t.strip()).upper()
         lines.append(f"### {t}\n")
         lines.append(f"{definitions[key]}\n")
     return "\n".join(lines).rstrip() + "\n"
@@ -112,9 +112,9 @@ def build_d0_rows(definitions: Dict[str, str]) -> List[Dict[str, str]]:
     """One decision-table row per type: LABEL + Definition only (Question/Examples blank)."""
     rows: List[Dict[str, str]] = []
     for t in SCHEMA_BIODIV_LIST:
-        key = re.sub(r"\s+", " ", t.strip()).upper()
+        key = re.sub(r"[\s_]+", "_", t.strip()).upper()
         rows.append({
-            "LABEL": t.lower(),          # match the existing CSV's lowercase convention
+            "LABEL": t,                  # entity types are underscore-joined (2026-11-13)
             "Question": "",              # decision cues — to be reconstructed
             "Examples": "",              # worked examples — none at cold start
             "Definition": definitions[key],

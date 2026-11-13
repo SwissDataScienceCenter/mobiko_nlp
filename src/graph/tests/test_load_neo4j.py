@@ -15,9 +15,9 @@ import pytest
 
 from src.graph import load_neo4j as L
 
-NODES = [{"id": "a", "kind": "Entity", "name": "forest", "entity_type": "SPATIAL ENTITY"},
-         {"id": "b", "kind": "Instance", "name": "canopy · X", "entity_type": "BIOTIC ENTITY"},
-         {"id": "c", "kind": "Entity", "name": "canopy", "entity_type": "BIOTIC ENTITY"}]
+NODES = [{"id": "a", "kind": "Entity", "name": "forest", "entity_type": "SPATIAL_ENTITY"},
+         {"id": "b", "kind": "Instance", "name": "canopy · X", "entity_type": "BIOTIC_ENTITY"},
+         {"id": "c", "kind": "Entity", "name": "canopy", "entity_type": "BIOTIC_ENTITY"}]
 EDGES = [{"id": "e1", "source": "a", "target": "b", "relation": "HAS_PART", "property": "",
           "n_evidence": 1, "evidence": [{"sentence_id": "X#00/0", "relation_uid": "r1",
                                          "doc_id": "X#00"}]},
@@ -30,7 +30,7 @@ def test_plan_hash_follows_content_labels_and_endpoints():
     assert {k: v["props"]["sync_hash"] for k, v in n1.items()} == \
            {k: v["props"]["sync_hash"] for k, v in n2.items()}
     changed = copy.deepcopy(NODES)
-    changed[0]["entity_type"] = "ABIOTIC ENTITY"          # a label change only
+    changed[0]["entity_type"] = "ABIOTIC_ENTITY"          # a label change only
     n3, _ = L.plan("g", changed, EDGES)
     assert n3["g|a"]["props"]["sync_hash"] != n1["g|a"]["props"]["sync_hash"]
     moved = copy.deepcopy(EDGES)
@@ -82,7 +82,7 @@ def test_sync_writes_only_changes_and_deletes_what_is_gone(driver):
                 again.get("edges_created", 0), again.get("edges_updated", 0)) == (0, 0, 0, 0)
 
         nodes, edges = copy.deepcopy(NODES), copy.deepcopy(EDGES)
-        nodes[0]["entity_type"] = "ABIOTIC ENTITY"        # label must follow
+        nodes[0]["entity_type"] = "ABIOTIC_ENTITY"        # label must follow
         edges[0]["n_evidence"] = 2                        # edge replaced, not doubled
         nodes = nodes[:2]                                 # c gone, and its edge with it
         edges = edges[:1]

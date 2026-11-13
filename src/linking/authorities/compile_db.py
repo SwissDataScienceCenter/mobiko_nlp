@@ -15,7 +15,7 @@ Why one artifact per group rather than one file
 Forced by size, and confirmed by measurement. The four ontologies together are
 69 MB; GBIF's backbone is 7.7M names and GeoNames 13.5M places, and one file
 holding all three lands near 4 GB. Because each entity type routes to exactly
-one group, a collaborator who never grounds SPATIAL ENTITY has no use for
+one group, a collaborator who never grounds SPATIAL_ENTITY has no use for
 GeoNames. So the ontologies are required and the other two are opt-in.
 
 Three things the schema is deliberate about

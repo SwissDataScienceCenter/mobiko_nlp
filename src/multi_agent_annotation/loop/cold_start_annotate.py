@@ -144,7 +144,8 @@ def main() -> None:
                         choices=["lexical", "embedding"])
     parser.add_argument("--guideline-search", choices=["mandatory", "optional"],
                         default="optional",
-                        help="Whether agents MUST call guideline_search before deciding.")
+                        help="CoNLL only. MoBiKo has no guideline_search: the guidelines are "
+                             "pasted in full into every prompt.")
     parser.add_argument("--strict-critic", action="store_true")
     parser.add_argument("--cold-start", action="store_true",
                         help="Use cold-start prompts: agents disambiguate from domain "

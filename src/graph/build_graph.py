@@ -65,7 +65,7 @@ So relations attach to the **referent** of each mention, one of:
   things; every redirect is recorded on the edge evidence and in the node's
   sentences, and ``--no-coref`` turns it off.
 
-* **shared quality** — a QUALITATIVE PROPERTY mention ("high",
+* **shared quality** — a QUALITATIVE_PROPERTY mention ("high",
   "significant", "relatively constant") points straight at its shared concept
   node, with no per-paper node (decided 3 Nov 2026 with Luis): "what is high,
   in which papers" is one hop, and each edge still carries the papers and
@@ -138,7 +138,7 @@ Node kinds
 * ``AmbiguousPlace`` — one per ambiguous place name, ``MAY_BE`` each candidate.
 * ``OntologyTerm`` — one per ``authority_uri``, joined from each Entity grounded
   to it by ``EXACT_MATCH``. This is how `habitat` typed ABIOTIC, BIOTIC and
-  SPATIAL ENTITY stays three nodes while visibly being one ENVO term — the
+  SPATIAL_ENTITY stays three nodes while visibly being one ENVO term — the
   identity model in UNIFICATION_RULES.md, rendered rather than merged.
 
 Output is deterministic: rows are totally ordered and nothing time-dependent is
@@ -350,6 +350,10 @@ def load_resolution(path: Path) -> Dict[Tuple[str, str], List[dict]]:
         for line in fh:
             if line.strip():
                 row = json.loads(line)
+                # Resolution files written before 2026-11-13 spell types with
+                # spaces; read them in today's underscore spelling.
+                if row.get("entity_type"):
+                    row["entity_type"] = canonicalize_entity_type(row["entity_type"])
                 by_key[(row["source_file"], row["uid"])].append(row)
     return by_key
 
@@ -589,7 +593,7 @@ class Referents:
                  ambiguous_places: bool = False):
         self.scope = scope
         self.values = values or {}      # value mention_id -> parse_value() output
-        # QUALITATIVE PROPERTY mentions go to their shared concept, except those
+        # QUALITATIVE_PROPERTY mentions go to their shared concept, except those
         # that are some relation's subject (see the module docstring).
         self.shared_qualities = shared_qualities
         self.subject_mentions = subject_mentions or set()
@@ -638,7 +642,7 @@ class Referents:
             ref = unresolved_id(mention_key(row))
         elif self.scope == "concept" or is_global(row):
             ref = row["entity_id"]
-        elif (self.shared_qualities and row["entity_type"] == "QUALITATIVE PROPERTY"
+        elif (self.shared_qualities and row["entity_type"] == "QUALITATIVE_PROPERTY"
               and mid not in self.subject_mentions):
             ref = row["entity_id"]
             self.value_concepts.add(ref)
@@ -973,7 +977,7 @@ def build(annotation_paths: List[Path], resolution: Dict[Tuple[str, str], List[d
             bearer = plain_name(i["bearer_id"], depth + 1)
             # "altitude of Udzungwa mountains", but "significant (increase)":
             # a qualitative value is not "of" its bearer in English.
-            base = (f"{base} ({bearer})" if i["entity_type"] == "QUALITATIVE PROPERTY"
+            base = (f"{base} ({bearer})" if i["entity_type"] == "QUALITATIVE_PROPERTY"
                     else f"{base} of {bearer}")
         plain[iid] = base
         return base
@@ -1207,7 +1211,7 @@ def main(argv: List[str] | None = None) -> int:
                     help="relations whose subject bears their object "
                          "(default: %(default)s)")
     ap.add_argument("--no-shared-qualities", action="store_true",
-                    help="give QUALITATIVE PROPERTY mentions per-paper nodes instead "
+                    help="give QUALITATIVE_PROPERTY mentions per-paper nodes instead "
                          "of pointing relations at their shared concept")
     ap.add_argument("--no-ambiguous-places", action="store_true",
                     help="keep ambiguous place names as per-mention Unresolved nodes "

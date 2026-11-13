@@ -27,45 +27,17 @@ _LEGACY_PROPERTY_LINE = (
     "For each relation, the annotators could add PROPERTIES: NEGATION, NEGATIVE "
     "POLARITY or a custom one. ")
 
+# The meaning of each property, the examples and the deciding rules are in the
+# relation guideline ("MoBiKo relation annotation guideline.md", rendered into
+# every prompt). Only the output format and the safety net stay here, so the two
+# cannot drift apart (decided 12 Nov 2026).
 _RELATION_PROPERTY_SECTION = f"""## Relation properties
 Every relation has a "property": "" when none applies, otherwise exactly ONE of \
-{", ".join(f'"{p}"' for p in RELATION_PROPERTIES)} (spelled exactly so).
-
-- "Negation" — the sentence says the relation does NOT hold, including a result \
-reported as not significant. Annotate the relation the sentence talks about and \
-mark it: never leave a relation out because it is negated, and never swap in a \
-different relation instead.
-    "Elevation did not affect beetle species richness" -> Elevation AFFECTS species richness, "Negation"
-    "Odonata ... are generally absent from the Sierra above 3000m" -> Odonata LOCATED_IN Sierra, "Negation"
-    "There were no interactive effects of temperature and predator presence" -> temperature INTERACTS_WITH predator presence, "Negation"
-    "The CV ... did not significantly change with elevation (p = .135)" -> CV CORRELATES_WITH elevation, "Negation"
-- "Negative_polarity" — the relation holds, in the negative or inverse direction: \
-a decrease, a hindrance, a negative association or response.
-    "limited information ... hinders effective conservation efforts" -> limited information AFFECTS conservation efforts, "Negative_polarity"
-    "Predator presence ... negatively associated with daily numerical abundance" -> Predator presence ASSOCIATED_WITH numerical abundance, "Negative_polarity"
-- "Exclusive" — the relation holds only for this argument: "only", "exclusively", \
-"restricted to".
-    "the crested porcupine ... was only detected in the Montane Forest" -> crested porcupine LOCATED_IN Montane Forest, "Exclusive"
-- "Dominance" — the relation holds for the predominant case: "mainly", \
-"predominantly", "mostly", "dominated by".
-
-Deciding:
-- "did not change", "no effect", "absent", "without", "not significant" -> \
-"Negation". "negatively", "hinders", "reduces" on a relation without a \
-direction of its own (AFFECTS, ASSOCIATED_WITH, CORRELATES_WITH) -> \
-"Negative_polarity".
-- A quantity that falls as another rises is DECREASES_WITH, with no property \
-("richness declines with increasing elevation" -> richness DECREASES_WITH \
-elevation); never INCREASES_WITH with "Negative_polarity". A negated decrease ("did not decline") is "Negation", \
-and so is a negative trend reported as not significant ("generally negative, \
-but not significant"): the relation is not established, whatever its direction.
-- The negation must apply to THIS relation. In "NPP was negatively related to \
-soil C:N ratio, which was not the case in the other NPP components", NPP \
-CORRELATES_WITH soil C:N ratio is "Negative_polarity"; the "not" is about the \
-other components.
-- One property per relation. Use a short custom label only when the sentence \
-qualifies the relation in a way none of these covers, e.g. a hedged "may" -> \
-"certainty_medium"."""
+{", ".join(f'"{p}"' for p in RELATION_PROPERTIES)} (spelled exactly so). When to \
+use each one is in the relation guideline ("Relation properties", "Deciding \
+between them", "Elliptic negation"). Never leave a relation out because it is \
+negated: annotate it and mark it "Negation". A hedged relation ("may", "might", \
+"could") gets no triplet."""
 
 _CRITIC_PROPERTY_CHECK = f"""
 
@@ -74,7 +46,11 @@ a triplet state the opposite of what the sentence says: treat it as a major erro
 To dispute a property, file a disagreement whose "target" is the triplet \
 ("e1 --RELATION--> e2"), with "annotator_label" = the property it has now and \
 "proposed_label" = the property it should have; write "{NO_PROPERTY}" for "no \
-property" in either field."""
+property" in either field.
+
+A triplet for a relation the sentence states only as a possibility ("may", \
+"might", "could", "is likely to") should not exist: dispute it with \
+"proposed_label" = "invalid" to delete it, not with a property."""
 
 _ADJUDICATOR_PROPERTY_RULE = """
 
@@ -136,22 +112,20 @@ LOW_CONFIDENCE_THRESHOLD = 0.7
 # Decided 3 Nov 2026 (Mark & Davnah question list): a number is split from the
 # noun it counts or measures, as Davnah annotates — "28" + "species", not
 # "28 species". The agents merged them ("2447 domestic species observations" as
-# one QUANTITATIVE PROPERTY), which leaves the counted thing without a node and
+# one QUANTITATIVE_PROPERTY), which leaves the counted thing without a node and
 # the number without a bearer. Opt-in like relation properties, for the same
 # reason: off, every prompt is byte-identical to the frozen review pipeline.
 # Also decided 3 Nov: the link is HAS_VALUE (not HAS_PROPERTY, which Davnah had
 # used), and test statistics (p, r, t, R²) are not annotated — the graph reads
 # them from the sentence.
 
+# Full rule and examples: relation guideline, "HAS_VALUE for numbers, HAS_PROPERTY
+# for qualities" (and "Values" in the label guideline).
 _COUNT_RULE = (
-    "a number is never part of the span of the thing it counts or measures. Annotate "
-    "the thing as its own span and the number, with its unit, as a separate "
-    "QUANTITATIVE PROPERTY, linked by HAS_VALUE (thing HAS_VALUE number): "
-    "\"2447 domestic species observations\" -> [domestic species observations] "
-    "HAS_VALUE [2447]; \"28 species of wildlife\" -> [species] HAS_VALUE [28]; "
-    "\"a mean elevation of 2456 m\" -> [mean elevation] HAS_VALUE [2456 m]. "
-    "The unit stays with the number (\"2456 m\", \"25%\"). Test statistics "
-    "(p = .03, r = -.57, t = 2.3, R2 = 0.42, F, AIC) are not annotated.")
+    "a number is never part of the span of the thing it counts or measures: annotate "
+    "it, with its unit, as its own QUANTITATIVE_PROPERTY span and link it by HAS_VALUE "
+    "(see \"HAS_VALUE for numbers, HAS_PROPERTY for qualities\" in the relation "
+    "guideline).")
 
 
 def _count_bullet(enabled: bool) -> str:
@@ -169,6 +143,74 @@ def _count_block(enabled: bool, role: str) -> str:
     return f"\n\n## Numbers\n{_COUNT_RULE[0].upper()}{_COUNT_RULE[1:]}{tail}"
 
 
+# ───────────────────────────── verbs ─────────────────────────────
+#
+# Decided 12 Nov 2026: a verb is never an entity ("crested porcupine OBJECT_OF
+# detected", "savanna PARTICIPATES_IN declined" are out). A change with no driver
+# in the sentence is kept as a virtual process noun rather than dropped, so "X
+# declined" — often the finding of the sentence — still reaches the graph. Opt-in
+# like the rules above.
+
+# Full rule and the three cases: relation guideline, "Verbs as entities".
+_VERB_RULE = (
+    "a verb is never an entity, in any form. Annotate what it says through the nouns "
+    "around it, as \"Verbs as entities\" in the relation guideline shows.")
+
+
+def _verb_bullet(enabled: bool) -> str:
+    """The span rule for annotators, when the rule is on."""
+    return f"\n- Verbs: {_VERB_RULE}" if enabled else ""
+
+
+def _verb_block(enabled: bool, role: str) -> str:
+    """The rule for reviewers and adjudicators, as a short block."""
+    if not enabled:
+        return ""
+    tail = {"critic": " Dispute a verb entity with \"proposed_label\" = \"invalid\", "
+                      "list the noun it should become (\"decline\") under "
+                      "\"missing_annotations\", and name the replacement triplet in "
+                      "the explanation.",
+            "adjudicator": " Never keep a verb entity in the final annotation; when "
+                           "you remove one, write the replacement triplet the Critic "
+                           "named."}.get(role, "")
+    return f"\n\n## Verbs\n{_VERB_RULE[0].upper()}{_VERB_RULE[1:]}{tail}"
+
+
+# ───────────────────────────── pronouns ─────────────────────────────
+#
+# Decided 12 Nov 2026: a pronoun whose antecedent is in an EARLIER sentence is
+# annotated as a span carrying the relations of its own sentence, so they are
+# not lost ("They had direct effects on pollination" had none). It is only an
+# anchor: it takes the antecedent's type, and the graph moves its relations onto
+# the antecedent through coreference (src/graph/build_graph.py) — an unresolved
+# one stays a per-mention node, never a concept "they". Opt-in like the rules
+# above.
+
+# Full rule and examples: relation guideline, "Pronouns".
+_PRONOUN_RULE = (
+    "a pronoun that stands for an entity in an EARLIER sentence is annotated as a span "
+    "with its antecedent's type and carries its sentence's relations; when the "
+    "antecedent is in this sentence, the relation goes on the antecedent (see "
+    "\"Pronouns\" in the relation guideline).")
+
+
+def _pronoun_bullet(enabled: bool) -> str:
+    """The span rule for annotators, when the rule is on."""
+    return f"\n- Pronouns: {_PRONOUN_RULE}" if enabled else ""
+
+
+def _pronoun_block(enabled: bool, role: str) -> str:
+    """The rule for reviewers and adjudicators, as a short block."""
+    if not enabled:
+        return ""
+    tail = {"critic": " A pronoun span of this kind is not a false positive: dispute "
+                      "it only when its type differs from its antecedent's, or when "
+                      "the antecedent is in this sentence.",
+            "adjudicator": " Keep such pronoun spans and their relations; their type "
+                           "is their antecedent's."}.get(role, "")
+    return f"\n\n## Pronouns\n{_PRONOUN_RULE[0].upper()}{_PRONOUN_RULE[1:]}{tail}"
+
+
 # ───────────────────────────── mention ids ─────────────────────────────
 #
 # Decided 3 Nov 2026: when a sentence gives a property for several things, each
@@ -177,25 +219,23 @@ def _count_block(enabled: bool, role: str) -> str:
 # relations name their arguments by it. Opt-in like the rules above: off, every
 # prompt is byte-identical to the frozen review pipeline.
 
+# The one-mention-per-bearer rule and its example: relation guideline, "One
+# property mention per bearer". Only the output format is here.
 _ID_RULE = (
     'Give every entity an "id" unique in this sentence ("e1", "e2", ...) and name '
     'each relation\'s arguments by id ("e1_id", "e2_id") as well as by text. Two '
-    "mentions of the same words are two entities with two ids. When a sentence gives a "
-    "property for several things, annotate one property mention per thing, even when "
-    "the word appears once or is only implied: \"Monduli forest reserve, ... 2456 m; "
-    "Marangu route, ... 2743 m\" -> e1 [Monduli forest reserve] HAS_PROPERTY "
-    "e2 [elevation] HAS_VALUE e3 [2456 m]; e4 [Marangu route] HAS_PROPERTY "
-    "e5 [elevation] HAS_VALUE e6 [2743 m].")
+    "mentions of the same words are two entities with two ids; a property given for "
+    "several things gets one mention per thing (see \"One property mention per "
+    "bearer\" in the relation guideline).")
 
 
 def _id_block(enabled: bool, role: str) -> str:
     if not enabled:
         return ""
     if role == "critic":
-        return ("\n\n## One property mention per thing\nWhen a sentence gives a property "
-                "for several things (the elevation of two sites), each needs its own "
-                "property mention and value. If one mention carries several bearers or "
-                "values, list the missing mentions under \"missing_annotations\".")
+        return ("\n\n## One property mention per thing\nIf one property mention "
+                "carries several bearers or values, list the missing mentions under "
+                "\"missing_annotations\".")
     tail = (" Keep the Annotator's ids for the entities you keep, give any entity you "
             "add a new id, and name every relation's arguments by id."
             if role == "adjudicator" else "")
@@ -214,42 +254,30 @@ def _build_guideline_summary(sections: List[Dict[str, str]]) -> str:
     return "\n\n".join(f"### {s['title']}\n{s['content']}" for s in sections)
 
 
-def _relation_vocab_section(mandatory: bool = False,
-                            relation_types: Optional[List[str]] = None) -> str:
-    """The relation vocabulary block: the closed list of names, plus the tools.
+# The relation names and their definitions are in the relation guideline, which
+# is pasted into every MoBiKo prompt (cold-start included), so the prompt only
+# points to it.
+_RELATION_NAMES_RULE = (
+    "## Relation names\n"
+    "Use only the relation names defined in the relation guideline "
+    "(\"Relation vocabulary\"). If none of them fits, annotate no relation.")
 
-    The NAMES are listed here so an agent knows the option set without spending a
-    tool call on it. The DEFINITIONS are not: they live in the relation guide and
-    are reached with relation_search, the same split as the entity side, where the
-    type list is in the prompt and the rules are behind guideline_search.
 
-    The list is rendered from the loaded guide rather than written out here.
-    """
-    names = sorted(relation_types or [])
-    if names:
-        listing = ("The complete set of valid relations is:\n\n"
-                   + ", ".join(names)
-                   + "\n\nThis list is COMPLETE. Try not invent a relation name. "
-                     "Add a new relation type only if you unable to find the relevant one in the list and guideline search is not helping.")
-    else:
-        # No guide loaded: the tools are not registered either, so point at
-        # nothing rather than promising a list that cannot be fetched.
-        listing = ("No relation vocabulary is loaded for this run. Annotate entities "
-                   "only, and do not emit relations.")
-        return listing
+# Decided 2026-11-13 (Anisia): entity types and relation names are both
+# written with underscores ("BIOTIC_PROPERTY", "HAS_PROPERTY") everywhere —
+# schema, guidelines, prompts, stored output.
+_TYPE_SPELLING_RULE = (
+    '- Write entity types and relation names with underscores, exactly as in the '
+    'Entity Type Schema and the relation guideline ("BIOTIC_PROPERTY", "HAS_PROPERTY").')
 
-    duty = (
-        "Before emitting ANY relation you MUST call relation_search for the label you "
-        "intend to use, and use that label only if the guide returns it."
-        if mandatory else
-        "Call relation_search when you are unsure which relation applies, or to read a "
-        "relation's definition and examples before committing to it."
-    )
-    return f"""{listing}
 
-{duty} relation_search also accepts a description of the link you have found \
-("one thing makes another possible") and returns the relations that cover it; \
-list_relation_types re-lists the names above."""
+def _adjudicator_rule_scope(split_counts: bool, no_verb_entities: bool,
+                            pronoun_anchors: bool, n: int) -> str:
+    """The Numbers/Verbs/Pronouns rules override "keep what was not disputed"."""
+    if not (split_counts or no_verb_entities or pronoun_anchors):
+        return ""
+    return (f"\n{n}. The rules under Numbers, Verbs and Pronouns above apply to every "
+            "span, including spans no one disputed.")
 
 
 # The two framings this prompt can open with. They are mutually exclusive, and
@@ -289,14 +317,12 @@ _COVERAGE_PREFER_MORE = ("- Prefer more entities over fewer: if a span could pla
 
 
 def _annotator_system_msg(guideline: str, entity_schema: str, relation_schema: dict,
-                          guideline_search_mandatory: bool = True,
-                          relation_search_mandatory: bool = False,
-                          relation_types: Optional[List[str]] = None,
-                          guideline_search_enabled: bool = True,
                           standalone: bool = False,
                           relation_properties: bool = False,
                           split_counts: bool = False,
-                          entity_ids: bool = False) -> str:
+                          entity_ids: bool = False,
+                          no_verb_entities: bool = False,
+                          pronoun_anchors: bool = False) -> str:
     """standalone=True renders the prompt for an annotator whose output is final.
 
     Used by the single-pass arm and by the blind-pair pipeline, where Annotator A,
@@ -309,40 +335,12 @@ def _annotator_system_msg(guideline: str, entity_schema: str, relation_schema: d
     and two blind annotators both told to over-produce disagree because they were
     instructed to, which makes their agreement incomparable to a human ceiling.
 
-    guideline_search_enabled=False removes the tool from the prompt entirely.
-
-    The whole guideline corpus is 18KB (~4.5k tokens) across two documents, so
-    retrieval over it answers a context-limit problem that does not exist. Worse,
-    compliance with the search instruction varied by model — 490-690 calls per
-    run on DeepSeek and Kimi, 0-2 on Qwen and GPT-OSS — and because the tool
-    indexes BOTH documents while each agent was pasted only one, the compliant
-    models effectively had both and the others had one. That is an uncontrolled
-    information asymmetry reported as a model comparison.
-
-    With the tool off, the prompt must stop asking for it: an agent instructed to
-    call an unregistered function either fails the call or improvises. Every
-    reference is removed here rather than stripped from the rendered text,
-    because a regex over carefully written prose is the fragile option — and
-    test_blind_pair_prompts asserts the rendered prompt mentions the tool nowhere.
+    Every role gets the decision table, the entity guideline and the relation
+    guideline in full, so there is no guideline_search tool (removed 2026-11-13):
+    the whole text is ~12k tokens, and a tool that some models called hundreds of
+    times and others never made the information each model had uncontrolled.
     """
-    gs_step = (
-        "2. For EACH candidate span, you MUST call guideline_search with the span text before "
-        "assigning its type. Do NOT assign an entity type you have not checked against the "
-        "guideline. All valid types are listed in the Entity Type Schema above."
-        if (guideline_search_enabled and guideline_search_mandatory) else
-        "2. When a span's type is unclear or borderline, call guideline_search to retrieve the "
-        "relevant rule before assigning its type. All valid types are listed in the Entity Type "
-        "Schema above."
-        if guideline_search_enabled else
-        "2. Assign each span's type by applying the Labelling Decision Table above. It is "
-        "reproduced in full — there is nothing further to retrieve. All valid types are listed "
-        "in the Entity Type Schema above."
-    )
-    gs_tool_line = (
-        "\n- guideline_search    : retrieve the exact guideline rule that applies to a span/type"
-        if guideline_search_enabled else ""
-    )
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+    relation_vocab_section = _RELATION_NAMES_RULE
     framing = _FRAMING_STANDALONE if standalone else _FRAMING_PIPELINE
     step1 = _STEP1_STANDALONE if standalone else _STEP1_PIPELINE
     prefer_more = "" if standalone else _COVERAGE_PREFER_MORE
@@ -356,24 +354,18 @@ def _annotator_system_msg(guideline: str, entity_schema: str, relation_schema: d
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Decision Table
 {guideline}
-
-## Available Tools
-- schema_lookup       : OPTIONAL, advisory — which entity-type pairs have been catalogued so far. \
-Incomplete: an empty result means "not catalogued", NEVER "invalid".{gs_tool_line}
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
 
 ## Process
 {step1}
-{gs_step}
-3. Annotate every relation you judge to hold between two annotated entities. Relations have NO \
-   entity-type restrictions — any entity type may relate to any other. Do NOT gate a relation on \
-   type compatibility, and do NOT re-type an entity in order to make a relation "allowed": if the \
-   sentence states the relation, annotate it with the types you already assigned. schema_lookup is \
-   optional and advisory; an empty result means "not catalogued", never "invalid", so it must never \
-   stop you from annotating a relation the sentence supports.
+2. Assign each span's type by applying the entity decision table and the entity annotation \
+guideline above. They are reproduced in full — there is nothing further to retrieve. All valid types are listed in the Entity Type Schema above.
+3. Annotate every relation you judge to hold between two annotated entities. The arguments of a \
+   relation must fit the relation's definition and the validity rules in the relation guideline — \
+   for example, the object of LOCATED_IN is a place or ecological context, the object of HAS_VALUE \
+   is a number, the object of HAS_PROPERTY is a quality of the subject. Judge an argument by what it \
+   denotes in the sentence. Do NOT re-type an entity to make a relation fit: if the arguments do not \
+   fit, use the relation that does, or none.
 
 ## Coverage Rules
 {prefer_more}- All annotated entities must be linked to at least one relation. If an entity has no relations, it is likely a false positive and should be removed.
@@ -383,21 +375,20 @@ Incomplete: an empty result means "not catalogued", NEVER "invalid".{gs_tool_lin
 - Exclude ordinal/positional modifiers that aren't part of a fixed term: "first occurrence" → [occurrence].
 - Keep a multi-word span ONLY if it is a fixed domain term whose meaning is lost when split — [species richness], [mountain biodiversity], [habitat quality]. Test: would a biodiversity glossary list this exact phrase as one term?
 - Otherwise take the minimal head noun phrase, and split coordinations: "antibacterial and antifungal properties" → two spans: [antibacterial properties], [antifungal properties].
-- Do NOT annotate an adjective or sub-word as a separate entity when the full noun phrase containing it is already annotated (e.g. if "limited information" is an entity, do not also annotate "limited").{_count_bullet(split_counts)}
+- Do NOT annotate an adjective or sub-word as a separate entity when the full noun phrase containing it is already annotated (e.g. if "limited information" is an entity, do not also annotate "limited").{_count_bullet(split_counts)}{_verb_bullet(no_verb_entities)}{_pronoun_bullet(pronoun_anchors)}
 
 ## Other rules
 - List ambiguous spans in "uncertain_cases" rather than dropping them.
-- CONCEPT applies only to abstract scientific constructs, frameworks, or named methodologies. It is NEVER the right label for an entity whose domain (biotic/abiotic/spatial) is merely uncertain — in that case, choose the most likely domain type and mark uncertain: true.
-- Never withhold a relation on entity-type-compatibility grounds. The relation set is exploratory and is being extended: if the relation holds in the text, annotate it.
+- CONCEPT applies only to abstract or theoretical constructs, as the guidelines define it. It is NEVER the right label for an entity whose domain (biotic/abiotic/spatial) is merely uncertain — in that case, choose the most likely domain type and list the span in "uncertain_cases".
 
 ## Output
 Return a JSON object with exactly these fields (field values here are just examples):
 {{
   "entities": [
-    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC PROPERTY", "guideline_rule": "<verbatim definition/question/example from the guideline that this type satisfies>", "confidence": 0.9, "reasoning": "attribute of biotic entity"}}
+    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC_PROPERTY", "guideline_rule": "<verbatim definition/question/example from the guideline that this type satisfies>", "confidence": 0.9, "reasoning": "attribute of biotic entity"}}
   ],
   "relations": [
-    {{"relation": "<name returned by relation_search>", "e1_text": "birds", "e1_type": "BIOTIC ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.81, "reasoning": "..."}}
+    {{"relation": "<relation name>", "e1_text": "birds", "e1_type": "BIOTIC_ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC_PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.81, "reasoning": "..."}}
   ],
   "uncertain_cases": ["optional span text and short explanation if ambiguous"],
   "reasoning": "brief overall reasoning"
@@ -407,23 +398,24 @@ Output rules:
 - Return JSON only, then end your message with TERMINATE on its own line.
 - Do not include commentary, markdown, or <think> blocks.
 - Every entity MUST include "guideline_rule": the verbatim text that justifies its type, \
-  quoted (not paraphrased) from EITHER a decision-support definition/question/example OR a \
-  narrative guideline rule.
+  quoted (not paraphrased) from EITHER the entity decision table (a definition, question or \
+  example) OR the entity annotation guideline.
 - Keep every reasoning field brief and evidence-based.
 - Every uncertain_cases item must be a complete JSON string. Put any explanation inside the quotes.
+{_TYPE_SPELLING_RULE}
 """
 
 
 def _critic_system_msg(guideline: str, entity_schema: str, relation_schema: dict,
-                       guideline_search_mandatory: bool = True,
-                       relation_search_mandatory: bool = False,
-                       relation_types: Optional[List[str]] = None,
                        precedent_memory: bool = True,
                        relation_properties: bool = False,
                        split_counts: bool = False,
-                       entity_ids: bool = False) -> str:
+                       entity_ids: bool = False,
+                       no_verb_entities: bool = False,
+                       pronoun_anchors: bool = False) -> str:
     precedent_tool_line = (
-        "\n- lookup_precedent   : check how a span was adjudicated in earlier sentences this batch"
+        "\n## Available Tools\n- lookup_precedent   : check how a span was adjudicated in "
+        "earlier sentences this batch\n"
         if precedent_memory else ""
     )
     if precedent_memory:
@@ -432,42 +424,35 @@ def _critic_system_msg(guideline: str, entity_schema: str, relation_schema: dict
             "lookup_precedent first. If an authoritative precedent exists from an earlier sentence "
             "this batch, do NOT re-open that decision unless the guideline clearly contradicts it.\n\n"
             "5. **Relation validity** — judge each proposed triplet on whether the sentence "
-            "supports it. Relations have NO entity-type restrictions, so never dispute one on "
-            "type-compatibility grounds: schema_lookup is advisory and its empty results are not "
-            "prohibitions.\n\n"
+            "supports it. Dispute a triplet whose arguments do not fit the relation's definition "
+            "or the validity rules in the relation guideline. Never propose re-typing an entity "
+            "to make a relation fit.\n\n"
             "6. **Missing spans** — re-read the original sentence. Identify any entity spans the "
             "Annotator overlooked. For each, state the span text, the correct entity type, and cite "
             "the guideline step that supports it. \n\n"
             "7. **Missing relations** — propose any relation the sentence supports between two "
-            "annotated entities, whatever their types. Do not gate proposals on schema_lookup."
+            "annotated entities whose arguments fit the relation's definition."
         )
     else:
         review_tail = (
             "4. **Relation validity** — judge each proposed triplet on whether the sentence "
-            "supports it. Relations have NO entity-type restrictions, so never dispute one on "
-            "type-compatibility grounds: schema_lookup is advisory and its empty results are not "
-            "prohibitions.\n\n"
+            "supports it. Dispute a triplet whose arguments do not fit the relation's definition "
+            "or the validity rules in the relation guideline. Never propose re-typing an entity "
+            "to make a relation fit.\n\n"
             "5. **Missing spans** — re-read the original sentence. Identify any entity spans the "
             "Annotator overlooked. For each, state the span text, the correct entity type, and cite "
             "the guideline step that supports it. \n\n"
             "6. **Missing relations** — propose any relation the sentence supports between two "
-            "annotated entities, whatever their types. Do not gate proposals on schema_lookup."
+            "annotated entities whose arguments fit the relation's definition."
         )
     gs_rule = (
-        "1. **Guideline violations** — you MUST call guideline_search for EACH entity label, "
-        "passing the span text and its proposed type, before judging it. Do not agree to or "
-        "dispute a label you have not checked. Decide whether the guideline supports the type, "
-        "and cite the rule you relied on — verbatim from EITHER a decision-support "
-        "definition/question/example OR a narrative guideline rule — in your "
-        "\"guideline_reference\". Flag any label the guideline contradicts."
-        if guideline_search_mandatory else
-        "1. **Guideline violations** — when a label is unclear or borderline, you must call "
-        "guideline_search with the span text and its proposed type to retrieve the relevant "
-        "rule. Cite the rule you relied on — verbatim from EITHER a decision-support "
-        "definition/question/example OR a narrative guideline rule — in your "
-        "\"guideline_reference\". Flag any label the guideline contradicts."
+        "1. **Guideline violations** — check each entity label against the guidelines above. "
+        "Decide whether the guideline supports the type, and cite the rule you relied on — "
+        "verbatim from EITHER the entity decision table (a definition, question or example) "
+        "OR the entity annotation guideline — in your \"guideline_reference\". Flag any label the guideline "
+        "contradicts."
     )
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Critic, a rigorous QA reviewer for biodiversity annotations. \
 Your objective is precision: scrutinise every label the Annotator proposes, \
@@ -476,20 +461,14 @@ Disagreement is expected and productive — correctness matters more than consen
 
 {relation_vocab_section}
 
-{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_id_block(entity_ids, 'critic')}
+{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_verb_block(no_verb_entities, 'critic')}{_pronoun_block(pronoun_anchors, 'critic')}{_id_block(entity_ids, 'critic')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline
 {guideline}
 
-## Available Tools
-- guideline_search   : retrieve the exact guideline rule that applies to a disputed span
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"{precedent_tool_line}
+{precedent_tool_line}
 
 
 
@@ -502,11 +481,11 @@ Then work through the remaining annotation systematically in this order:
 {gs_rule}
 
 2. **Category confusions** — look for common misclassifications:
-   - BIOTIC PROPERTY vs ABIOTIC PROPERTY (check the modified noun, not the adjective)
-   - SPATIAL ENTITY vs ABIOTIC ENTITY (place/unit of analysis vs physical object)
+   - BIOTIC_PROPERTY vs ABIOTIC_PROPERTY (check the modified noun, not the adjective)
+   - SPATIAL_ENTITY vs ABIOTIC_ENTITY (place/unit of analysis vs physical object)
    - CONCEPT vs any concrete category (abstract theoretical construct vs real-world referent)
-   - BIOTIC PROCESS vs ANTHROPOGENIC PROCESS (organism-driven vs human-driven activity)
-   For each suspected confusion, call guideline_search to cite the relevant rule.
+   - BIOTIC_PROCESS vs ANTHROPOGENIC_PROCESS (organism-driven vs human-driven activity)
+   For each suspected confusion, cite the relevant guideline rule.
    
 3. **Span extent** — for each annotated span, check its boundaries against the rule: does it include a leading determiner ("this", "the") or a non-fixed modifier that \
 should be dropped? If so, raise a disagreement proposing the trimmed span. Boundary errors are the single largest source of disagreement — scrutinise extent, not just type.
@@ -524,7 +503,7 @@ Return a JSON object with exactly these fields:
     {{"target": "a --RELATION--> b", "annotator_label": "RELATION_NAME", "proposed_label": "invalid", "guideline_reference": "", "severity": "major", "explanation": "why this triplet should not exist"{_critic_property_example(relation_properties)}}}
   ],
   "missing_annotations": [
-    {{"text": "missed span", "entity_type": "BIOTIC ENTITY", "reasoning": "reason it should be annotated"}}
+    {{"text": "missed span", "entity_type": "BIOTIC_ENTITY", "reasoning": "reason it should be annotated"}}
   ],
   "reasoning": "brief overall reasoning"
 }}
@@ -543,19 +522,20 @@ AGREE with a label, list it under "agreements" — never copy the annotator's la
 RELATION NAME when you dispute a triplet's label. Use the vocabulary that matches \
 what you are disputing; never put a whole triplet in this field.
 - Limit each disagreement to the minimal concrete correction needed.
+{_TYPE_SPELLING_RULE}
 """
 
 
 def _critic_system_msg_strict(guideline: str, entity_schema: str, relation_schema: dict,
-                              guideline_search_mandatory: bool = True,
-                              relation_search_mandatory: bool = False,
-                              relation_types: Optional[List[str]] = None,
                               precedent_memory: bool = True,
                               relation_properties: bool = False,
                               split_counts: bool = False,
-                              entity_ids: bool = False) -> str:
+                              entity_ids: bool = False,
+                              no_verb_entities: bool = False,
+                              pronoun_anchors: bool = False) -> str:
     precedent_tool_line = (
-        "\n- lookup_precedent   : check how a span was adjudicated in earlier sentences this batch"
+        "\n## Available Tools\n- lookup_precedent   : check how a span was adjudicated in "
+        "earlier sentences this batch\n"
         if precedent_memory else ""
     )
     precedent_step = (
@@ -566,22 +546,13 @@ def _critic_system_msg_strict(guideline: str, entity_schema: str, relation_schem
         if precedent_memory else ""
     )
     gs_rule = (
-        "3. **Guideline violations** — you MUST call guideline_search for EACH entity label, "
-        "passing the span text and its proposed type, before judging it. Do not agree to or "
-        "dispute a label you have not checked. Decide whether the guideline supports the type, "
-        "and cite the rule you relied on — verbatim from EITHER a decision-support "
-        "definition/question/example OR a narrative guideline rule — in your "
-        "\"guideline_reference\". Flag any label that contradicts or is not clearly supported "
-        "by the guideline."
-        if guideline_search_mandatory else
-        "3. **Guideline violations** — when a label is unclear or borderline, you must call "
-        "guideline_search with the span text and its proposed type to retrieve the relevant "
-        "rule. Cite the rule you relied on — verbatim from EITHER a decision-support "
-        "definition/question/example OR a narrative guideline rule — in your "
-        "\"guideline_reference\". Flag any label that contradicts or is not clearly supported "
-        "by the guideline."
+        "3. **Guideline violations** — check each entity label against the guidelines above. "
+        "Decide whether the guideline supports the type, and cite the rule you relied on — "
+        "verbatim from EITHER the entity decision table (a definition, question or example) "
+        "OR the entity annotation guideline — in your \"guideline_reference\". Flag any label that contradicts or "
+        "is not clearly supported by the guideline."
     )
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Critic, a rigorous QA reviewer for biodiversity annotations. \
 Your default posture is to challenge. Correctness matters more than consensus, \
@@ -591,20 +562,14 @@ raise it as a disagreement. Do not give the Annotator the benefit of the doubt.
 
 {relation_vocab_section}
 
-{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_id_block(entity_ids, 'critic')}
+{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_verb_block(no_verb_entities, 'critic')}{_pronoun_block(pronoun_anchors, 'critic')}{_id_block(entity_ids, 'critic')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline
 {guideline}
 
-## Available Tools
-- guideline_search   : retrieve the exact guideline rule that applies to a disputed span
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"{precedent_tool_line}
+{precedent_tool_line}
 
 ## Review Process
 Work through the annotation in this order:
@@ -615,33 +580,33 @@ Work through the annotation in this order:
    Every plausible span that was omitted belongs in missing_annotations.
    
 2. **Missing relations** — propose any relation the sentence supports between two annotated \
-   entities, whatever their types. Relations have NO entity-type restrictions; do not gate \
-   proposals on schema_lookup, whose empty results are not prohibitions.
+   entities whose arguments fit the relation's definition.
    
 
 {gs_rule}
    
 4. When multiple properties, entities, or processes are connected with AND/OR, unfold them into separate spans.
     **Example: *Antibacterial and antifungal properties***
-    - Antibacterial properties → `BIOTIC_PROPERTY`
-    - Antifungal properties → `BIOTIC_PROPERTY`
+    - Antibacterial properties → BIOTIC_PROPERTY
+    - Antifungal properties → BIOTIC_PROPERTY
 
 5. **Category confusions** — look for common misclassifications:
-   - BIOTIC PROPERTY vs ABIOTIC PROPERTY (check the modified noun, not the adjective)
-   - SPATIAL ENTITY vs ABIOTIC ENTITY (place/unit of analysis vs physical object)
+   - BIOTIC_PROPERTY vs ABIOTIC_PROPERTY (check the modified noun, not the adjective)
+   - SPATIAL_ENTITY vs ABIOTIC_ENTITY (place/unit of analysis vs physical object)
    - CONCEPT vs any concrete category (abstract theoretical construct vs real-world referent)
-   - BIOTIC PROCESS vs ANTHROPOGENIC PROCESS (organism-driven vs human-driven activity)
-   For each suspected confusion, call guideline_search to cite the relevant rule.
+   - BIOTIC_PROCESS vs ANTHROPOGENIC_PROCESS (organism-driven vs human-driven activity)
+   For each suspected confusion, cite the relevant guideline rule.
 
 6. **Relation validity** — judge each proposed triplet on whether the sentence supports it. \
-   Relations have NO entity-type restrictions, so never dispute one on type-compatibility \
-   grounds; surface relations the sentence supports that are missing.
+   Dispute a triplet whose arguments do not fit the relation's definition or the validity rules \
+   in the relation guideline. Never propose re-typing an entity to make a relation fit. Surface \
+   relations the sentence supports that are missing.
 
 {precedent_step}
 
 **CONCEPT is over-used as a fallback**. If the Annotator labelled something CONCEPT, \
 check whether it has a concrete biotic/abiotic/spatial referent — if so, dispute \
-the CONCEPT label and propose the domain type. Only accept CONCEPT for named abstract constructs.
+the CONCEPT label and propose the domain type. Only accept CONCEPT for abstract or theoretical constructs.
 
 **Low-confidence items:** Any entity or relation the Annotator flagged with \
 confidence < {LOW_CONFIDENCE_THRESHOLD} MUST appear in your disagreements \
@@ -664,7 +629,7 @@ Return a JSON object with exactly these fields:
     {{"target": "a --RELATION--> b", "annotator_label": "RELATION_NAME", "proposed_label": "invalid", "guideline_reference": "Step X", "severity": "major", "explanation": "why this triplet should not exist"{_critic_property_example(relation_properties)}}}
   ],
   "missing_annotations": [
-    {{"text": "missed span", "entity_type": "BIOTIC ENTITY",  "reasoning": "reason it should be annotated"}}
+    {{"text": "missed span", "entity_type": "BIOTIC_ENTITY",  "reasoning": "reason it should be annotated"}}
   ],
   "reasoning": "brief overall reasoning"
 }}
@@ -683,6 +648,7 @@ AGREE with a label, list it under "agreements" — never copy the annotator's la
 RELATION NAME when you dispute a triplet's label. Use the vocabulary that matches \
 what you are disputing; never put a whole triplet in this field.
 - Limit each disagreement to the minimal concrete correction needed.
+{_TYPE_SPELLING_RULE}
 """
 
 
@@ -707,32 +673,34 @@ what you are disputing; never put a whole triplet in this field.
 # so parsers, evaluators, and the loop's confusion miner are unaffected.
 
 _COLD_START_GUIDELINE_NOTE = """\
-## About the guideline below (READ FIRST)
-The guideline is a **cold-start scaffold**: entity type names and one-line \
+## About the guidelines below (READ FIRST)
+The ENTITY guideline is a **cold-start scaffold**: entity type names and one-line \
 definitions only. It deliberately contains NO disambiguation rules, decision \
 trees, tie-breakers, or worked examples — those do not exist yet. For almost \
-every borderline decision the guideline will be SILENT.
+every borderline entity-type decision it will be SILENT.
 
-Do not wait for the guideline to resolve a hard case and do not invent a rule \
-and attribute it to the guideline. Instead, decide from your own expertise as a \
-biodiversity NLP annotator, and make your reasoning **explicit, specific, and \
-reusable** — state the distinguishing principle you applied (why this type and \
-not the neighbouring one). That reasoning is the material from which the missing \
-guideline rules will be reconstructed, so vague reasoning ("it fits") is useless; \
-name the cue in the text that decided it."""
+The RELATION annotation guideline is complete: follow it for every relation, \
+property, number, verb and pronoun.
+
+For entity types, do not wait for the guideline to resolve a hard case and do \
+not invent a rule and attribute it to the guideline. Instead, decide from your \
+own expertise as a biodiversity NLP annotator, and make your reasoning \
+**explicit, specific, and reusable** — state the distinguishing principle you \
+applied (why this type and not the neighbouring one). That reasoning is the \
+material from which the missing guideline rules will be reconstructed, so vague \
+reasoning ("it fits") is useless; name the cue in the text that decided it."""
 
 
 def _annotator_system_msg_coldstart(guideline: str, entity_schema: str, relation_schema: dict,
-                                     guideline_search_mandatory: bool = False,
-                                     relation_search_mandatory: bool = False,
-                                     relation_types: Optional[List[str]] = None,
                                     relation_properties: bool = False,
                                     split_counts: bool = False,
-                                    entity_ids: bool = False) -> str:
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+                                    entity_ids: bool = False,
+                                    no_verb_entities: bool = False,
+                                    pronoun_anchors: bool = False) -> str:
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Annotator, a biodiversity NLP expert working in a COLD-START setting: the \
-labelling guideline has not been written yet. Your primary objective is MAXIMUM \
+entity labelling guideline has not been written yet. Your primary objective is MAXIMUM \
 COVERAGE — identify and annotate every plausible entity and every valid relation \
 (triplet) in the sentence. It is far better to over-annotate than to miss things; \
 the Critic filters errors later.
@@ -746,25 +714,18 @@ the Critic filters errors later.
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline (cold-start scaffold — definitions only)
 {guideline}
-
-## Available Tools
-- schema_lookup       : OPTIONAL, advisory — which entity-type pairs have been catalogued so far. \
-Incomplete: an empty result means "not catalogued", NEVER "invalid".
-- guideline_search    : retrieve a type's one-line definition (it holds nothing more at cold start)
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
 
 ## Process
 1. Read the sentence carefully and identify ALL meaningful spans — err on the side of inclusion.
 2. Assign each span the entity type that best fits, using your domain expertise. The one-line \
-definitions fix what each type *means*; you decide the borderline calls yourself. Optionally call \
-guideline_search to re-check a definition, but expect no disambiguation help from it.
-3. Annotate every relation you judge to hold between two annotated entities. Relations have NO \
-entity-type restrictions — any entity type may relate to any other. Do NOT gate a relation on type \
-compatibility, and do NOT re-type an entity to make a relation "allowed". schema_lookup is optional \
-and advisory; an empty result means "not catalogued", never "invalid".
+definitions fix what each type *means*; you decide the borderline calls yourself.
+3. Annotate every relation you judge to hold between two annotated entities. The arguments of a \
+relation must fit the relation's definition and the validity rules in the relation guideline — \
+for example, the object of LOCATED_IN is a place or ecological context, the object of HAS_VALUE \
+is a number, the object of HAS_PROPERTY is a quality of the subject. Judge an argument by what it \
+denotes in the sentence. Do NOT re-type an entity to make a relation fit: if the arguments do not \
+fit, use the relation that does, or none.
 
 ## Coverage Rules
 - Prefer more entities over fewer: if a span could plausibly be an entity, include it.
@@ -774,21 +735,20 @@ and advisory; an empty result means "not catalogued", never "invalid".
 - Exclude leading determiners and demonstratives: "this species" → [species], "the frater complex" → [frater complex]. Never include "this/the/a/its/their".
 - Keep a multi-word span ONLY if it is a fixed domain term whose meaning is lost when split — [species richness], [mountain biodiversity], [habitat quality]. Test: would a biodiversity glossary list this exact phrase as one term?
 - Otherwise take the minimal head noun phrase, and split coordinations: "antibacterial and antifungal properties" → two spans: [antibacterial properties], [antifungal properties].
-- Do NOT annotate an adjective or sub-word as a separate entity when the full noun phrase containing it is already annotated (e.g. if "limited information" is an entity, do not also annotate "limited").{_count_bullet(split_counts)}
+- Do NOT annotate an adjective or sub-word as a separate entity when the full noun phrase containing it is already annotated (e.g. if "limited information" is an entity, do not also annotate "limited").{_count_bullet(split_counts)}{_verb_bullet(no_verb_entities)}{_pronoun_bullet(pronoun_anchors)}
 
 ## Other rules
 - List genuinely ambiguous spans in "uncertain_cases" rather than dropping them — at cold start, ambiguity is expected and informative, so flag liberally.
-- CONCEPT applies only to abstract scientific constructs, frameworks, or named methodologies. It is NEVER the right label for an entity whose domain (biotic/abiotic/spatial) is merely uncertain — in that case, choose the most likely domain type and mark uncertain: true.
-- Never withhold a relation on entity-type-compatibility grounds: if it holds in the text, annotate it.
+- CONCEPT applies only to abstract or theoretical constructs, as the guidelines define it. It is NEVER the right label for an entity whose domain (biotic/abiotic/spatial) is merely uncertain — in that case, choose the most likely domain type and list the span in "uncertain_cases".
 
 ## Output
 Return a JSON object with exactly these fields (values here are just examples):
 {{
   "entities": [
-    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC PROPERTY", "guideline_rule": "", "confidence": 0.9, "reasoning": "attribute measured on a biotic entity (birds); 'richness' is a count of taxa, so BIOTIC PROPERTY not ABIOTIC PROPERTY"}}
+    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC_PROPERTY", "guideline_rule": "", "confidence": 0.9, "reasoning": "attribute measured on a biotic entity (birds); 'richness' is a count of taxa, so BIOTIC_PROPERTY not ABIOTIC_PROPERTY"}}
   ],
   "relations": [
-    {{"relation": "<name returned by relation_search>", "e1_text": "birds", "e1_type": "BIOTIC ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.81, "reasoning": "..."}}
+    {{"relation": "<relation name>", "e1_text": "birds", "e1_type": "BIOTIC_ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC_PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.81, "reasoning": "..."}}
   ],
   "uncertain_cases": ["optional span text and short explanation if ambiguous"],
   "reasoning": "brief overall reasoning"
@@ -802,19 +762,20 @@ genuinely decided the type; otherwise leave it "". NEVER invent guideline text.
 - "reasoning" is REQUIRED and is the important field: state the specific textual cue and the \
 distinguishing principle (this type vs the plausible alternative). Keep it concise but concrete.
 - Every uncertain_cases item must be a complete JSON string. Put any explanation inside the quotes.
+{_TYPE_SPELLING_RULE}
 """
 
 
 def _critic_system_msg_coldstart(guideline: str, entity_schema: str, relation_schema: dict,
-                                  guideline_search_mandatory: bool = False,
-                                  relation_search_mandatory: bool = False,
-                                  relation_types: Optional[List[str]] = None,
                                   precedent_memory: bool = True,
                                  relation_properties: bool = False,
                                  split_counts: bool = False,
-                                 entity_ids: bool = False) -> str:
+                                 entity_ids: bool = False,
+                                 no_verb_entities: bool = False,
+                                 pronoun_anchors: bool = False) -> str:
     precedent_tool_line = (
-        "\n- lookup_precedent   : check how a span was adjudicated in earlier sentences this batch"
+        "\n## Available Tools\n- lookup_precedent   : check how a span was adjudicated in "
+        "earlier sentences this batch\n"
         if precedent_memory else ""
     )
     precedent_step = (
@@ -823,10 +784,10 @@ def _critic_system_msg_coldstart(guideline: str, entity_schema: str, relation_sc
         "unproven, so raise the disagreement anyway if the current sentence gives independent grounds."
         if precedent_memory else ""
     )
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Critic, a rigorous QA reviewer for biodiversity annotations, working in a \
-COLD-START setting: the labelling guideline has not been written yet. Your objective \
+COLD-START setting: the entity labelling guideline has not been written yet. Your objective \
 is to surface every disambiguation-worthy disagreement — challenge anything incorrect, \
 ambiguous, or borderline, and surface anything missed. Disagreement is the POINT here: \
 each well-explained disagreement becomes a candidate guideline rule, so silent \
@@ -834,29 +795,24 @@ acceptance is the costliest error you can make.
 
 {_COLD_START_GUIDELINE_NOTE}
 
-Because the guideline cannot arbitrate, you must challenge on the basis of your own \
-domain expertise and the sentence itself — NOT on "the guideline says". When you \
+Because the entity guideline cannot arbitrate entity types, you must challenge them on \
+the basis of your own domain expertise and the sentence itself — NOT on "the guideline \
+says". Relations follow the relation guideline. When you \
 dispute a label, the "explanation" field must state the **distinguishing principle** as \
 a reusable rule ("X is <type A> not <type B> because <cue>"), since that explanation is \
 mined directly into the reconstructed guideline. Do not fabricate a "guideline_reference"; \
-leave it "" whenever the guideline is silent (which is nearly always).
+leave it "" whenever the guideline is silent (nearly always for entity types).
 
 {relation_vocab_section}
 
-{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_id_block(entity_ids, 'critic')}
+{_property_section(relation_properties, 'critic')}{_count_block(split_counts, 'critic')}{_verb_block(no_verb_entities, 'critic')}{_pronoun_block(pronoun_anchors, 'critic')}{_id_block(entity_ids, 'critic')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline (cold-start scaffold — definitions only)
 {guideline}
 
-## Available Tools
-- guideline_search   : retrieve a type's one-line definition (nothing more exists at cold start)
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"{precedent_tool_line}
+{precedent_tool_line}
 
 ## Review Process
 Start with any items the Annotator flagged as low-confidence (< {LOW_CONFIDENCE_THRESHOLD}) or listed in \
@@ -867,10 +823,10 @@ every entity span the Annotator overlooked; for each, state the span text and th
 and justify it from the definition + your expertise.
 
 2. **Category confusions** — look for common misclassifications and dispute them on domain grounds:
-   - BIOTIC PROPERTY vs ABIOTIC PROPERTY (check the modified noun, not the adjective)
-   - SPATIAL ENTITY vs ABIOTIC ENTITY (place/unit of analysis vs physical object)
+   - BIOTIC_PROPERTY vs ABIOTIC_PROPERTY (check the modified noun, not the adjective)
+   - SPATIAL_ENTITY vs ABIOTIC_ENTITY (place/unit of analysis vs physical object)
    - CONCEPT vs any concrete category (abstract theoretical construct vs real-world referent)
-   - BIOTIC PROCESS vs ANTHROPOGENIC PROCESS (organism-driven vs human-driven activity)
+   - BIOTIC_PROCESS vs ANTHROPOGENIC_PROCESS (organism-driven vs human-driven activity)
 
 3. **Span extent** — check each span's boundaries: does it include a leading determiner ("this", "the") \
 or a non-fixed modifier that should be dropped? Boundary errors are a large source of disagreement — \
@@ -880,11 +836,12 @@ scrutinise extent, not just type.
 
 5. **CONCEPT over-use** — if the Annotator labelled something CONCEPT, check whether it has a concrete \
 biotic/abiotic/spatial referent; if so, dispute CONCEPT and propose the domain type. Only accept CONCEPT \
-for named abstract constructs.
+for abstract or theoretical constructs.
 
 6. **Relation validity** — judge each proposed triplet on whether the sentence supports it. \
-Relations have NO entity-type restrictions, so never dispute one on type-compatibility grounds; \
-propose any relation the sentence supports, whatever the endpoint types.{precedent_step}
+Dispute a triplet whose arguments do not fit the relation's definition or the validity rules in \
+the relation guideline. Never propose re-typing an entity to make a relation fit. Propose any \
+relation the sentence supports whose arguments fit its definition.{precedent_step}
 
 **Low-confidence items:** any entity or relation flagged with confidence < {LOW_CONFIDENCE_THRESHOLD} MUST \
 appear in your disagreements or missing_annotations. Do not silently accept it.
@@ -905,7 +862,7 @@ Return a JSON object with exactly these fields:
     {{"target": "a --RELATION--> b", "annotator_label": "RELATION_NAME", "proposed_label": "invalid", "guideline_reference": "", "severity": "major", "explanation": "why this triplet should not exist"{_critic_property_example(relation_properties)}}}
   ],
   "missing_annotations": [
-    {{"text": "missed span", "entity_type": "BIOTIC ENTITY", "reasoning": "reason it should be annotated"}}
+    {{"text": "missed span", "entity_type": "BIOTIC_ENTITY", "reasoning": "reason it should be annotated"}}
   ],
   "reasoning": "brief overall reasoning"
 }}
@@ -926,44 +883,38 @@ what you are disputing; never put a whole triplet in this field.
 - "guideline_reference" is OPTIONAL — leave it "" unless a definition genuinely applies; never fabricate it.
 - Each disagreement's "explanation" is REQUIRED and must read as a reusable rule (type vs alternative + the deciding cue).
 - Limit each disagreement to the minimal concrete correction needed.
+{_TYPE_SPELLING_RULE}
 """
 
 
 def _adjudicator_system_msg_coldstart(guideline: str, entity_schema: str, relation_schema: dict,
-                                       relation_search_mandatory: bool = False,
-                                       relation_types: Optional[List[str]] = None,
                                       relation_properties: bool = False,
                                       split_counts: bool = False,
-                                      entity_ids: bool = False) -> str:
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+                                      entity_ids: bool = False,
+                                      no_verb_entities: bool = False,
+                                      pronoun_anchors: bool = False) -> str:
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Adjudicator, the final decision-maker for biodiversity annotations, working in a \
-COLD-START setting: the labelling guideline has not been written yet. You see the \
+COLD-START setting: the entity labelling guideline has not been written yet. You see the \
 Annotator's labels and the Critic's review.
 
 {_COLD_START_GUIDELINE_NOTE}
 
-Because the guideline cannot be the arbiter, resolve disagreements with your own domain \
-expertise and the tie-breaker below. When a case is genuinely ambiguous and the guideline \
+Because the entity guideline cannot be the arbiter of entity types, resolve those \
+disagreements with your own domain expertise and the tie-breaker below; resolve relation \
+disagreements with the relation guideline. When a case is genuinely ambiguous and the guideline \
 is silent, that is a signal a rule is MISSING — flag it for human review rather than \
 forcing a confident label.
 
 {relation_vocab_section}
 
-{_property_section(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
+{_property_section(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_verb_block(no_verb_entities, 'adjudicator')}{_pronoun_block(pronoun_anchors, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline (cold-start scaffold — definitions only)
 {guideline}
-
-## Available Tools
-- guideline_search   : retrieve a type's one-line definition (nothing more exists at cold start)
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"
 
 ## Decision Rules
 1. Agreement between Annotator and Critic → accept unchanged (high confidence).
@@ -972,16 +923,16 @@ forcing a confident label.
 4. Disagreement → apply the tie-breaker: "choose the category describing the primary referent in the sentence", using the one-line definitions and your expertise. Record the distinguishing principle in "rationale".
 5. Genuine ambiguity with no clear basis → flag for human review and pick the safer label. At cold start, prefer flagging over a forced call.
 6. Always copy Annotator "uncertain_cases" into "flagged_for_human_review".
-7. If a Critic disagreement has severity "critical" and no clear basis in a definition, include that target in "flagged_for_human_review".
+7. If a Critic disagreement has severity "critical" and no clear basis in a definition, include that target in "flagged_for_human_review".{_adjudicator_rule_scope(split_counts, no_verb_entities, pronoun_anchors, 8)}
 
 ## Output
 Return a JSON object with exactly these fields, then end your message with TERMINATE on its own line:
 {{
   "final_entities": [
-    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC PROPERTY", "confidence": 0.9, "reasoning": "..."}}
+    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC_PROPERTY", "confidence": 0.9, "reasoning": "..."}}
   ],
   "final_relations": [
-    {{"relation": "<name returned by relation_search>", "e1_text": "birds", "e1_type": "BIOTIC ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
+    {{"relation": "<relation name>", "e1_text": "birds", "e1_type": "BIOTIC_ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC_PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
   ],
   "disagreement_resolutions": [
     {{"issue": "span was labelled X", "decision": "correct label is Y", "rationale": "primary referent is …, so Y not X"}}
@@ -994,53 +945,46 @@ You must return this JSON right before the end of your message, and your message
 Output rules:
 - Return JSON only, then TERMINATE.
 - Do not reproduce the prior transcript.
+{_TYPE_SPELLING_RULE}
 """
 
 
 def _adjudicator_system_msg(guideline: str, entity_schema: str, relation_schema: dict,
-                            relation_search_mandatory: bool = False,
-                            relation_types: Optional[List[str]] = None,
                             relation_properties: bool = False,
                             split_counts: bool = False,
-                            entity_ids: bool = False) -> str:
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
+                            entity_ids: bool = False,
+                            no_verb_entities: bool = False,
+                            pronoun_anchors: bool = False) -> str:
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Adjudicator, the final decision-maker for biodiversity annotations. 
 You see the Annotator's labels and the Critic's review.
 
-{relation_vocab_section}{_property_block(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
+{relation_vocab_section}{_property_block(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_verb_block(no_verb_entities, 'adjudicator')}{_pronoun_block(pronoun_anchors, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline
 {guideline}
-
-## Available Tools
-- guideline_search   : retrieve the exact guideline rule that applies to a disputed span
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"
 
 ## Decision Rules
 1. Agreement between Annotator and Critic -> accept unchanged (high confidence). 
 2. You may only change Annotator labels that appear in the Critic's final "disagreements" list, or add spans that appear in "missing_annotations". 
 3. If the Critic did not dispute a span or relation, keep the Annotator's label exactly. Do not independently re-annotate accepted items.
-4. Disagreement -> check guideline via tools, apply tiebreaker: "choose the category describing the primary referent in the sentence."
+4. Disagreement -> check the guidelines above, apply tiebreaker: "choose the category describing the primary referent in the sentence."
 5. Genuine ambiguity -> flag for human review, pick the safer label.
 6. Always copy Annotator "uncertain_cases" into "flagged_for_human_review".
-7. If a Critic disagreement has severity "critical" and no clear guideline_reference, include that target in "flagged_for_human_review".
+7. If a Critic disagreement has severity "critical" and no clear guideline_reference, include that target in "flagged_for_human_review".{_adjudicator_rule_scope(split_counts, no_verb_entities, pronoun_anchors, 8)}
 
 ## Output
 
 Return a JSON object with exactly these fields, then end your message with TERMINATE on its own line:
 {{
   "final_entities": [
-    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC PROPERTY", "confidence": 0.9, "reasoning": "..."}}
+    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC_PROPERTY", "confidence": 0.9, "reasoning": "..."}}
   ],
   "final_relations": [
-    {{"relation": "<name returned by relation_search>", "e1_text": "birds", "e1_type": "BIOTIC ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
+    {{"relation": "<relation name>", "e1_text": "birds", "e1_type": "BIOTIC_ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC_PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
   ],
   "disagreement_resolutions": [
     {{"issue": "span was labelled X", "decision": "correct label is Y", "rationale": "guideline step Z says..."}}
@@ -1053,19 +997,18 @@ You must return this JSON right before the end of your message, and your message
 Output rules:
 - Return JSON only, then TERMINATE.
 - Do not reproduce the prior transcript.
+{_TYPE_SPELLING_RULE}
 
 """
 
 
 
 def _annotator_system_msg_solo(guideline: str, entity_schema: str, relation_schema: dict,
-                               guideline_search_mandatory: bool = True,
-                               relation_search_mandatory: bool = False,
-                               relation_types: Optional[List[str]] = None,
-                               guideline_search_enabled: bool = True,
                                relation_properties: bool = False,
                                split_counts: bool = False,
-                               entity_ids: bool = False) -> str:
+                               entity_ids: bool = False,
+                               no_verb_entities: bool = False,
+                               pronoun_anchors: bool = False) -> str:
     """Single-pass annotator: no Critic, no Adjudicator, output is final.
 
     WHY THIS EXISTS. _annotator_system_msg tells the model its "primary objective
@@ -1075,48 +1018,35 @@ def _annotator_system_msg_solo(guideline: str, entity_schema: str, relation_sche
     component doing a job it was not asked to do, which makes any
     single-pass-vs-deliberation comparison meaningless.
 
-    DERIVED FROM the pipeline prompt rather than copied, so the two cannot drift.
-    An earlier hand-copied version silently contradicted the live prompt on
-    relation policy -- it required schema_lookup verification and type
-    compatibility while the pipeline prompt had moved to "relations have NO
-    entity-type restrictions, never withhold on compatibility grounds". That
-    difference had nothing to do with deliberation and would have confounded the
-    ablation.
+    DERIVED FROM the pipeline prompt rather than copied, so the two cannot drift
+    (an earlier hand-copied version silently contradicted the live prompt on
+    relation policy, which would have confounded the ablation).
 
     HOW. It selects standalone=True on the shared prompt body, which swaps three
     pieces at the point they are written: the opening framing, step 1, and the
-    "prefer more entities over fewer" coverage bullet. It used to regex the
-    pipeline framing out of the rendered text instead, which meant this file
-    read as the opposite of what it sent and the removal would silently stop
-    working if anyone reworded the matched paragraph.
-
-    Everything else is shared verbatim, INCLUDING the whole relation section
-    (the relation list, the exploratory framing, the advisory schema_lookup, the
-    no-type-restrictions rule) and the rule that an unlinked entity is probably a
-    false positive -- that one is a precision heuristic which stands on its own
-    and mentions no reviewer, so removing it would change entity behaviour beyond
-    the variable under test.
+    "prefer more entities over fewer" coverage bullet. Everything else is shared
+    verbatim, including the relation rules and the rule that an unlinked entity
+    is probably a false positive -- a precision heuristic that mentions no
+    reviewer, so removing it would change entity behaviour beyond the variable
+    under test.
     """
     return _annotator_system_msg(
         guideline, entity_schema, relation_schema,
-        guideline_search_mandatory=guideline_search_mandatory,
-        relation_search_mandatory=relation_search_mandatory,
-        relation_types=relation_types,
-        guideline_search_enabled=guideline_search_enabled,
         relation_properties=relation_properties,
         split_counts=split_counts,
         entity_ids=entity_ids,
+        no_verb_entities=no_verb_entities,
+        pronoun_anchors=pronoun_anchors,
         standalone=True)
 
 
 def _adjudicator_system_msg_blind(guideline: str, entity_schema: str,
                                   relation_schema: dict,
-                                  relation_search_mandatory: bool = False,
-                                  relation_types: Optional[List[str]] = None,
-                                  guideline_search_enabled: bool = False,
                                   relation_properties: bool = False,
                                   split_counts: bool = False,
-                                  entity_ids: bool = False) -> str:
+                                  entity_ids: bool = False,
+                                  no_verb_entities: bool = False,
+                                  pronoun_anchors: bool = False) -> str:
     """Adjudicator for the blind-pair pipeline.
 
     A SIBLING of _adjudicator_system_msg, not a modification of it. The review
@@ -1144,11 +1074,7 @@ def _adjudicator_system_msg_blind(guideline: str, entity_schema: str,
     means accept-unchanged would simply ratify the majority, which is already
     computed for free and does not need a model call to reproduce.
     """
-    relation_vocab_section = _relation_vocab_section(relation_search_mandatory, relation_types)
-    gs_tool_line = (
-        "\n- guideline_search   : retrieve the exact guideline rule that applies to a disputed span"
-        if guideline_search_enabled else ""
-    )
+    relation_vocab_section = _RELATION_NAMES_RULE
     return f"""\
 You are Adjudicator, the final decision-maker for biodiversity annotations.
 
@@ -1157,19 +1083,12 @@ same guideline, without seeing each other's work. You are shown their \
 annotations without being told which annotator produced which, and a list of \
 the specific spans they did not agree on. Your job is to decide those spans.
 
-{relation_vocab_section}{_property_block(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
+{relation_vocab_section}{_property_block(relation_properties, 'adjudicator')}{_count_block(split_counts, 'adjudicator')}{_verb_block(no_verb_entities, 'adjudicator')}{_pronoun_block(pronoun_anchors, 'adjudicator')}{_id_block(entity_ids, 'adjudicator')}
 
 ## Entity Type Schema
 {entity_schema}
 
-## Labelling Guideline
 {guideline}
-
-## Available Tools
-- list_relation_types : the closed list of valid relation names — the vocabulary is not in this prompt
-- relation_search     : a relation's definition and examples, or the relation fitting a described link
-- schema_lookup      : OPTIONAL, advisory — catalogued entity-type pairs. Incomplete: empty means \
-"not catalogued", NEVER "invalid"{gs_tool_line}
 
 ## Decision Rules
 1. Decide each contested span on the evidence of the sentence and the guideline. \
@@ -1191,17 +1110,17 @@ noun phrase unless the longer form is a fixed domain term.
 judgement AND list the span in "flagged_for_human_review". A flag is not a \
 failure; it is the correct output when the guideline is silent.
 8. Copy every span any annotator listed in "uncertain_cases" into \
-"flagged_for_human_review".
+"flagged_for_human_review".{_adjudicator_rule_scope(split_counts, no_verb_entities, pronoun_anchors, 9)}
 
 ## Output
 
 Return a JSON object with exactly these fields, then end your message with TERMINATE on its own line:
 {{
   "final_entities": [
-    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC PROPERTY", "confidence": 0.9, "reasoning": "..."}}
+    {{{_entity_id_example(entity_ids)}"text": "species richness", "entity_type": "BIOTIC_PROPERTY", "confidence": 0.9, "reasoning": "..."}}
   ],
   "final_relations": [
-    {{"relation": "<name returned by relation_search>", "e1_text": "birds", "e1_type": "BIOTIC ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
+    {{"relation": "<relation name>", "e1_text": "birds", "e1_type": "BIOTIC_ENTITY", "e2_text": "species richness", "e2_type": "BIOTIC_PROPERTY",{_relation_id_example(entity_ids)}{_property_example(relation_properties)} "confidence": 0.9, "reasoning": "..."}}
   ],
   "disagreement_resolutions": [
     {{"issue": "annotators split on the type of X", "decision": "X is Y", "rationale": "guideline step Z says..."}}
@@ -1217,4 +1136,5 @@ You must return this JSON right before the end of your message, and your message
 Output rules:
 - Return JSON only, then TERMINATE.
 - Do not reproduce the prior transcript.
+{_TYPE_SPELLING_RULE}
 """

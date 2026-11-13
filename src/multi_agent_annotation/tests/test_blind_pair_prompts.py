@@ -11,8 +11,8 @@ agents were asked for different things.
 
 TWO BUGS THIS FILE EXISTS TO PREVENT, both of which already happened:
 
-1. _annotator_system_msg_solo accepted relation_search_mandatory and
-   relation_types and forwarded NEITHER. Every single_pass run therefore
+1. _annotator_system_msg_solo once accepted the relation-vocabulary kwargs
+   and forwarded none of them. Every single_pass run therefore
    rendered "No relation vocabulary is loaded for this run. Annotate entities
    only, and do not emit relations." while simultaneously keeping "All
    annotated entities must be linked to at least one relation. If an entity has
@@ -20,11 +20,9 @@ TWO BUGS THIS FILE EXISTS TO PREVENT, both of which already happened:
    contradictory instructions, in the arm used as the control for every
    deliberation claim, and absent from the arm it was controlling for.
 
-2. The guideline is pasted in full (18KB total), so guideline_search is
-   disabled — but a prompt that still instructs agents to call an unregistered
-   tool makes them fail the call or improvise. Removing the references by hand
-   across several prompt branches is easy to get half-right, so the absence is
-   asserted rather than assumed.
+2. The guidelines are pasted in full, so there is no guideline_search tool
+   (removed for MoBiKo 2026-11-13). A prompt that still told agents to call
+   it would make them fail the call or improvise, so its absence is asserted.
 
     pytest src/multi_agent_annotation/tests/test_blind_pair_prompts.py -v
 """
@@ -48,16 +46,17 @@ RELATIONS = ["HAS_PROPERTY", "HAS_ROLE", "LOCATED_IN", "PART_OF", "USES"]
 def blind(**kw):
     """The prompt every blind-pair agent receives."""
     return P._annotator_system_msg_solo(
-        "GUIDELINE TEXT", "ENTITY SCHEMA", {},
-        relation_types=RELATIONS, guideline_search_enabled=False, **kw)
+        "GUIDELINE TEXT", "ENTITY SCHEMA", {}, **kw)
 
 
 # ── relations are loaded, requested, and required ───────────────────────────
 
-def test_relation_vocabulary_is_rendered():
+def test_relation_names_point_to_the_relation_guideline():
+    """The relation names are in the relation guideline, which is pasted into
+    the prompt; the prompt itself only points there."""
     out = blind()
-    for r in RELATIONS:
-        assert r in out, f"{r} missing from the prompt"
+    assert P._RELATION_NAMES_RULE in out
+    assert "relation_search" not in out and "list_relation_types" not in out
 
 
 def test_the_no_vocabulary_branch_does_not_fire():
@@ -79,11 +78,8 @@ def test_solo_and_pipeline_prompts_agree_on_the_relation_vocabulary():
     """The solo variant is derived from the pipeline one so the two cannot
     drift; dropping the kwargs on the way through was exactly that drift."""
     solo = blind()
-    pipe = P._annotator_system_msg("GUIDELINE TEXT", "ENTITY SCHEMA", {},
-                                   relation_types=RELATIONS,
-                                   guideline_search_enabled=False)
-    for r in RELATIONS:
-        assert (r in solo) == (r in pipe)
+    pipe = P._annotator_system_msg("GUIDELINE TEXT", "ENTITY SCHEMA", {})
+    assert P._RELATION_NAMES_RULE in solo and P._RELATION_NAMES_RULE in pipe
 
 
 # ── no over-generation, no promised correction ──────────────────────────────
@@ -107,28 +103,12 @@ def test_no_promise_that_a_critic_will_correct_it():
 
 # ── the tool is gone, everywhere ────────────────────────────────────────────
 
-def test_guideline_search_is_mentioned_nowhere_when_disabled():
+def test_guideline_search_is_mentioned_nowhere():
     assert "guideline_search" not in blind()
 
 
-def test_disabled_prompt_points_at_the_pasted_guideline_instead():
+def test_prompt_points_at_the_pasted_guideline():
     assert "reproduced in full" in blind()
-
-
-def test_guideline_search_still_present_when_enabled():
-    """Guards the guard: the absence above must come from the flag, not from the
-    tool having quietly disappeared from the prompt altogether."""
-    out = P._annotator_system_msg_solo(
-        "G", "S", {}, relation_types=RELATIONS, guideline_search_enabled=True)
-    assert "guideline_search" in out
-
-
-@pytest.mark.parametrize("mandatory", [True, False])
-def test_mandatory_flag_cannot_resurrect_a_disabled_tool(mandatory):
-    out = P._annotator_system_msg_solo(
-        "G", "S", {}, relation_types=RELATIONS,
-        guideline_search_mandatory=mandatory, guideline_search_enabled=False)
-    assert "guideline_search" not in out
 
 
 # ── the identity requirement ────────────────────────────────────────────────
@@ -148,7 +128,7 @@ def test_the_relation_guide_really_has_a_vocabulary_to_load():
     titles = [s["title"] for s in M.load_relation_guide(M._DEFAULT_RELATION_GUIDE)]
     assert len(titles) > 10, f"only {len(titles)} relations loaded"
     assert "No relation vocabulary is loaded" not in P._annotator_system_msg_solo(
-        "G", "S", {}, relation_types=titles, guideline_search_enabled=False)
+        "G", "S", {})
 
 
 # ── the two framings must stay separated ───────────────────────────────────
@@ -179,8 +159,7 @@ def test_pipeline_arm_keeps_the_over_generation_mandate(text):
     the Annotator to over-produce because the Critic will filter. If this fails,
     the multi-arm prompt changed and is no longer comparable to the archived
     runs — which is a result-affecting change, not a cleanup."""
-    pipe = P._annotator_system_msg("G", "S", {}, relation_types=RELATIONS,
-                                   guideline_search_enabled=False)
+    pipe = P._annotator_system_msg("G", "S", {})
     assert text in pipe, (
         f"the pipeline prompt no longer contains {text!r}; the solo variant's "
         f"removal of it has silently stopped doing anything")
@@ -194,8 +173,7 @@ def test_blind_prompt_has_none_of_it(text):
 def test_the_standalone_flag_actually_selects_the_other_framing():
     """Guards against standalone=True being accepted and ignored — the failure
     mode a default-valued boolean parameter invites."""
-    pipe = P._annotator_system_msg("G", "S", {}, relation_types=RELATIONS,
-                                   guideline_search_enabled=False)
+    pipe = P._annotator_system_msg("G", "S", {})
     solo = blind()
     assert solo != pipe
     assert "must stand on its own" in solo and "must stand on its own" not in pipe

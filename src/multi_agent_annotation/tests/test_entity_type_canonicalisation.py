@@ -50,16 +50,16 @@ def test_fallback_list_matches_authoritative_schema():
 # ── 2. formatting variants collapse ─────────────────────────────────────────
 
 @pytest.mark.parametrize("raw,expected", [
-    ("BIOTIC_ENTITY", "BIOTIC ENTITY"),                     # underscore (kimi, apertus)
-    ("BIOTIC  ENTITY", "BIOTIC ENTITY"),                    # double space (the "_"->" " slip)
-    ("ANTHROPOGENIC  PROPERTY", "ANTHROPOGENIC PROPERTY"),
-    ("biotic entity", "BIOTIC ENTITY"),                     # case
-    (" Biotic-Entity ", "BIOTIC ENTITY"),                   # hyphen + padding
-    ("SPATIAL_PROPERTY", "SPATIAL PROPERTY"),
-    ("QUANTITATIVEPROPERTY", "QUANTITATIVE PROPERTY"),       # missing separator
-    ("BIOTIC COLLECTIVE ENTITY", "BIOTIC ENTITY"),           # v1 -> v2 rename
-    ("ANTHROGENIC PROCESS", "ANTHROPOGENIC PROCESS"),        # explicit misspelling alias
-    ("QUALITATIVE PROPERTY", "QUALITATIVE PROPERTY"),        # already valid, untouched
+    ("BIOTIC_ENTITY", "BIOTIC_ENTITY"),                     # underscore (kimi, apertus)
+    ("BIOTIC  ENTITY", "BIOTIC_ENTITY"),                    # double space (the "_"->" " slip)
+    ("ANTHROPOGENIC  PROPERTY", "ANTHROPOGENIC_PROPERTY"),
+    ("biotic entity", "BIOTIC_ENTITY"),                     # case
+    (" Biotic-Entity ", "BIOTIC_ENTITY"),                   # hyphen + padding
+    ("SPATIAL_PROPERTY", "SPATIAL_PROPERTY"),
+    ("QUANTITATIVEPROPERTY", "QUANTITATIVE_PROPERTY"),       # missing separator
+    ("BIOTIC_COLLECTIVE_ENTITY", "BIOTIC_ENTITY"),           # v1 -> v2 rename
+    ("ANTHROGENIC_PROCESS", "ANTHROPOGENIC_PROCESS"),        # explicit misspelling alias
+    ("QUALITATIVE_PROPERTY", "QUALITATIVE_PROPERTY"),        # already valid, untouched
 ])
 def test_formatting_variants_canonicalise(raw, expected):
     assert M.canonicalize_entity_type(raw) == expected
@@ -113,38 +113,38 @@ def test_off_schema_report_counts_and_resets():
 
 def test_entity_annotation_validator():
     assert M.EntityAnnotation(
-        text="x", entity_type="BIOTIC_ENTITY").entity_type == "BIOTIC ENTITY"
+        text="x", entity_type="BIOTIC_ENTITY").entity_type == "BIOTIC_ENTITY"
 
 
 def test_relation_endpoints_validator():
     rel = M.RelationFlat(relation="HAS_PROPERTY", e1_text="a",
                          e1_type="SPATIAL_ENTITY", e2_text="b",
                          e2_type="ABIOTIC  PROPERTY")
-    assert rel.e1_type == "SPATIAL ENTITY"
-    assert rel.e2_type == "ABIOTIC PROPERTY"
+    assert rel.e1_type == "SPATIAL_ENTITY"
+    assert rel.e2_type == "ABIOTIC_PROPERTY"
     # and again after conversion to the nested form actually written out
     nested = rel.to_relation_annotation()
-    assert nested.e1.entity_type == "SPATIAL ENTITY"
-    assert nested.e2.entity_type == "ABIOTIC PROPERTY"
+    assert nested.e1.entity_type == "SPATIAL_ENTITY"
+    assert nested.e2.entity_type == "ABIOTIC_PROPERTY"
 
 
 def test_critic_missing_annotation_validator():
     assert M.CriticMissingAnnotation(
-        text="x", entity_type="temporal_entity").entity_type == "TEMPORAL ENTITY"
+        text="x", entity_type="temporal_entity").entity_type == "TEMPORAL_ENTITY"
 
 
 def test_critic_disagreement_labels_validator():
     dis = M.CriticDisagreement(annotator_label="BIOTIC_ENTITY",
                                proposed_label="abiotic  process")
-    assert dis.annotator_label == "BIOTIC ENTITY"
-    assert dis.proposed_label == "ABIOTIC PROCESS"
+    assert dis.annotator_label == "BIOTIC_ENTITY"
+    assert dis.proposed_label == "ABIOTIC_PROCESS"
 
 
 def test_precedent_entry_validator():
     """A malformed label stored as a precedent would propagate to every later
     sentence that reuses it."""
     assert M.PrecedentEntry(
-        span_text="x", entity_type="ABIOTIC_PROCESS").entity_type == "ABIOTIC PROCESS"
+        span_text="x", entity_type="ABIOTIC_PROCESS").entity_type == "ABIOTIC_PROCESS"
 
 
 # ── 5. provenance stamping ──────────────────────────────────────────────────

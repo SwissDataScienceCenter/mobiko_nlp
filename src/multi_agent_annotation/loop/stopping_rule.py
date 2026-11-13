@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -283,7 +284,7 @@ def text_delta(
 # ─────────────────────────────────────────────────────────────
 
 def _norm_label(s: str) -> str:
-    return " ".join((s or "").strip().upper().split())
+    return re.sub(r"[\s_]+", "_", (s or "").strip().upper())
 
 
 def load_expert_rules(path: Path) -> List[Dict[str, Any]]:

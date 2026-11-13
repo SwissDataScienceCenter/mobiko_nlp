@@ -4,7 +4,7 @@ Every Critic dispute, mapped to the entity spans it implicates.
 
 An earlier split by dispute "kind" was wrong twice over. It classified a dispute
 as relational whenever either label mentioned a relation or REMOVE, which put
-`target="annual", TEMPORAL PROPERTY -> REMOVE (modifier of rainfall)` in the
+`target="annual", TEMPORAL_PROPERTY -> REMOVE (modifier of rainfall)` in the
 relation bucket — a dispute about whether a span is an entity at all. And it
 matched a dispute to human spans through the raw `target` field, which for 56%
 of relation disputes names a RELATION ("species richness HAS_PROPERTY varying

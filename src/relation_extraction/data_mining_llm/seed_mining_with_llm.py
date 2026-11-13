@@ -134,7 +134,7 @@ def entity_to_output_dict(entity: Entity) -> Dict[str, object]:
 def normalize_entity_type_to_tag(entity_type: str) -> str:
     """
     Convert entity type text into a safe tag name.
-    Example: "BIOTIC ENTITY" -> "BIOTIC_ENTITY".
+    Example: "biotic entity" -> "BIOTIC_ENTITY".
     """
     tag = re.sub(r"[^A-Za-z0-9]+", "_", entity_type.strip().upper()).strip("_")
     if not tag:
@@ -690,7 +690,7 @@ def build_triplet_text(e1_text: str, e1_type: str, relation: str,
                        e2_text: str, e2_type: str) -> str:
     """Build a structural triplet string for embedding.
 
-    Example: "alpine plant species [BIOTIC ENTITY] HAS_PROPERTY perennial [TEMPORAL PROPERTY]"
+    Example: "alpine plant species [BIOTIC_ENTITY] HAS_PROPERTY perennial [TEMPORAL_PROPERTY]"
     """
     return f"{e1_text} [{e1_type}] {relation} {e2_text} [{e2_type}]"
 
@@ -714,7 +714,7 @@ def extract_relational_context(sentence: str,
                                min_tokens_between: int = 2) -> Optional[str]:
     """Extract text between two entities, replacing entity text with type markers.
 
-    Returns e.g. "[BIOTIC ENTITY] are found in [SPATIAL ENTITY]"
+    Returns e.g. "[BIOTIC_ENTITY] are found in [SPATIAL_ENTITY]"
     Returns None if spans can't be located or there are too few tokens between them.
     """
     # Determine spans: use offsets if provided, otherwise string search

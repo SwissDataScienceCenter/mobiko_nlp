@@ -130,19 +130,19 @@ class _Ent:
 class _Dis:
     def __init__(self, target, severity="major"):
         self.target = target
-        self.annotator_label = "BIOTIC ENTITY"
-        self.proposed_label = "SPATIAL ENTITY"
+        self.annotator_label = "BIOTIC_ENTITY"
+        self.proposed_label = "SPATIAL_ENTITY"
         self.severity = severity
 
 
 class _Miss:
     def __init__(self, text):
-        self.text, self.entity_type = text, "BIOTIC PROPERTY"
+        self.text, self.entity_type = text, "BIOTIC_PROPERTY"
 
 
 class _Agree:
     def __init__(self, target):
-        self.target, self.label = target, "BIOTIC ENTITY"
+        self.target, self.label = target, "BIOTIC_ENTITY"
 
 
 class _Crit:
@@ -154,7 +154,7 @@ class _Crit:
 
 def test_annotator_round_carries_offsets_and_confidence():
     ann, crit = M._resolve_round_spans(
-        SENT, 0, _Ann([_Ent("montane forest", "SPATIAL ENTITY", 0.9)]), None)
+        SENT, 0, _Ann([_Ent("montane forest", "SPATIAL_ENTITY", 0.9)]), None)
     assert crit is None
     assert ann["round"] == 1
     e, = ann["entities"]
@@ -179,7 +179,7 @@ def test_critic_acts_stay_separated():
 
 def test_ambiguous_round_span_is_flagged():
     ann, _ = M._resolve_round_spans(
-        SENT, 0, _Ann([_Ent("forest", "BIOTIC ENTITY")]), None)
+        SENT, 0, _Ann([_Ent("forest", "BIOTIC_ENTITY")]), None)
     assert ann["entities"][0]["n_candidates"] == 2
 
 

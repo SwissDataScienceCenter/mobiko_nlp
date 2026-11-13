@@ -24,8 +24,8 @@ The policy, in order
 --------------------
 1. **Route by the mention's OWN entity type.** No authority serves it ->
    UNROUTED, which is not a miss. One type per resolution: entity type is part
-   of entity identity, so `biodiversity` as BIOTIC PROPERTY and `biodiversity`
-   as BIOTIC ENTITY are two entities, not one entity two annotators disagreed
+   of entity identity, so `biodiversity` as BIOTIC_PROPERTY and `biodiversity`
+   as BIOTIC_ENTITY are two entities, not one entity two annotators disagreed
    about.
 2. **Look up every candidate** on identity-bearing scopes (label, exact,
    vernacular). Never one.
@@ -200,13 +200,13 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
     the resolution path. Measured over the human gold, unioning changes 135
     mentions and the changes are wrong in kind, not just in degree:
 
-        mountains     as SPATIAL ENTITY   nil      -> ENVO:00000264
-        habitat       as SPATIAL ENTITY   nil      -> ENVO:01000739
-        location      as SPATIAL ENTITY   nil      -> PATO:0000140  (a property)
+        mountains     as SPATIAL_ENTITY   nil      -> ENVO:00000264
+        habitat       as SPATIAL_ENTITY   nil      -> ENVO:01000739
+        location      as SPATIAL_ENTITY   nil      -> PATO:0000140  (a property)
         distribution  as CONCEPT          unrouted -> PATO:0000060
 
     An earlier version of this docstring recommended the union, on the grounds
-    that `lakes` is typed ABIOTIC ENTITY 22 times and SPATIAL ENTITY 14 times in
+    that `lakes` is typed ABIOTIC_ENTITY 22 times and SPATIAL_ENTITY 14 times in
     the gold. That reasoning was wrong: those are 36 mentions of two different
     entities, not 36 mentions of one entity with a disputed type.
     """

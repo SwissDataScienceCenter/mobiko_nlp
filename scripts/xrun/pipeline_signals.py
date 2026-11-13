@@ -45,7 +45,7 @@ from eval_utils import _spearman_rho, permutation_p_rho  # noqa: E402
 
 N_PERM = 2000
 
-# "entity \"centres\": SPATIAL ENTITY" -> centres
+# "entity \"centres\": SPATIAL_ENTITY" -> centres
 _AUDIT_ENTITY = re.compile(r'entity\s+"([^"]+)"')
 
 # label, higher_is_uncertain

@@ -52,7 +52,7 @@ touches what failed to ground.
 
 **2. Retrieval finds candidates; it never decides.** Cosine similarity does not
 separate synonymy from antonymy (`eastern slopes` / `western slopes` — both
-SPATIAL ENTITY in the kimi run), co-hyponymy (`coniferous forest`(13) /
+SPATIAL_ENTITY in the kimi run), co-hyponymy (`coniferous forest`(13) /
 `broadleaf evergreen forest`(10)) or hypernymy (`lake` / `Sierran lakes`). A
 similarity threshold merges all of them.
 
@@ -276,16 +276,16 @@ starting a download that size.
 13. Route by entity type. Canonicalise the type first with
     `canonicalize_entity_type`. Soft-gate on the union of types assigned across
     runs, never one run's type — the runs type `sierra nevada massif` as
-    `ABIOTIC_ENTITY` where SPATIAL ENTITY is expected.
+    `ABIOTIC_ENTITY` where SPATIAL_ENTITY is expected.
 
     | Entity type | Authority |
     |---|---|
-    | BIOTIC ENTITY | GBIF; ENVO/ECOCORE for non-taxa (`forest`, `communities`) |
-    | BIOTIC PROCESS | GO biological process + ENVO |
-    | ABIOTIC ENTITY / PROCESS | ENVO |
-    | ANTHROPOGENIC ENTITY / PROCESS | ENVO anthropogenic branch + Wikidata |
+    | BIOTIC_ENTITY | GBIF; ENVO/ECOCORE for non-taxa (`forest`, `communities`) |
+    | BIOTIC_PROCESS | GO biological process + ENVO |
+    | ABIOTIC_ENTITY / PROCESS | ENVO |
+    | ANTHROPOGENIC_ENTITY / PROCESS | ENVO anthropogenic branch + Wikidata |
     | any PROPERTY | PATO, OBA, ENVO qualities |
-    | SPATIAL ENTITY | GeoNames, Wikidata, GMBA inventory, GADM |
+    | SPATIAL_ENTITY | GeoNames, Wikidata, GMBA inventory, GADM |
     | CONCEPT | SWEET, else NIL by design |
     | TEMPORAL / QUANTITATIVE / QUALITATIVE | none — normalise only |
 
@@ -435,15 +435,15 @@ unique forms.**
 
 It decomposes, and the decomposition matters more than the headline:
 
-- **~41% of mentions are routable but not yet attempted.** SPATIAL ENTITY (340)
-  and CONCEPT (405) have no authority registered yet; BIOTIC ENTITY (589) scores
+- **~41% of mentions are routable but not yet attempted.** SPATIAL_ENTITY (340)
+  and CONCEPT (405) have no authority registered yet; BIOTIC_ENTITY (589) scores
   6.5% because GBIF is not fetched, and its top misses are `diptera`(16),
   `insects`(12), `populations`(11), `fish`(10) — all things GBIF matches.
 - **Morphology is worth real points.** `lakes`(36 mentions) is unlinked while
   `lake` links to ENVO:00000020. Same for `insects`/`insect`,
   `populations`/`population`. That is Phase 2 work, not a coverage gap.
 - **Type instability is now measured, not predicted.** `lakes` is typed ABIOTIC
-  ENTITY 22 times and SPATIAL ENTITY 14 times *in the human gold*. Soft-gating on
+  ENTITY 22 times and SPATIAL_ENTITY 14 times *in the human gold*. Soft-gating on
   the union of assigned types is load-bearing; hard gating would lose half.
 - **The irreducible gap is the ecology-abstraction vocabulary.** `species
   richness`(19), `endemic`(15), `presence`(15), `diversity`(13),
@@ -484,8 +484,8 @@ group, the artifact is now **one SQLite per group**:
 | artifact | size | required? |
 |---|---|---|
 | `mobiko_ontologies.sqlite` | 73 MB | yes |
-| `mobiko_geonames.sqlite` | 988 MB | only for SPATIAL ENTITY |
-| `mobiko_gbif.sqlite` | ~2 GB | only for BIOTIC ENTITY |
+| `mobiko_geonames.sqlite` | 988 MB | only for SPATIAL_ENTITY |
+| `mobiko_gbif.sqlite` | ~2 GB | only for BIOTIC_ENTITY |
 
 `src/linking/dictionary.py` hides the split: it ATTACHes whichever artifacts are
 present and answers over a generated UNION, and it exposes `present` /
@@ -546,7 +546,7 @@ GeoNames entirely**, not filtered out by me:
   name-variant problem for fuzzy matching, not a coverage gap
 
 So GeoNames does ranges and admin regions well and **protected areas badly**.
-Two authorities should be added for SPATIAL ENTITY before concluding anything
+Two authorities should be added for SPATIAL_ENTITY before concluding anything
 about its link rate:
 
 - **WDPA** (World Database on Protected Areas) — the canonical source for
@@ -561,7 +561,7 @@ about its link rate:
 | ontologies only | 6.4% | 8.0% | 4.4% |
 | **+ GBIF + GeoNames** | **15.2%** | **16.7%** | **10.0%** |
 
-BIOTIC ENTITY 6.5% → **41.4%**, SPATIAL ENTITY 0% → **23.5%**.
+BIOTIC_ENTITY 6.5% → **41.4%**, SPATIAL_ENTITY 0% → **23.5%**.
 
 The taxonomic machinery works, including the case that motivated the whole
 request. `annamite striped rabbit` → *Nesolagus timminsi*, `large-antlered
@@ -572,7 +572,7 @@ threshold anywhere. That is the de-duplication, obtained for free from grounding
 
 ### But 41.4% is inflated, and the reason is systematic
 
-An audit of every BIOTIC ENTITY link found real false positives:
+An audit of every BIOTIC_ENTITY link found real false positives:
 
 - `diptera`(16 mentions) → **gbif:2987833 *Saxifraga*** — a plant genus carrying
   *Diptera* as an internal name. A cross-kingdom homonym, and it is the single
@@ -593,7 +593,7 @@ stop:
    10 candidate species and no higher-rank option; `fish` and `beetle` have one
    arbitrary species each.
 
-Estimated precision on BIOTIC ENTITY links: roughly 85%.
+Estimated precision on BIOTIC_ENTITY links: roughly 85%.
 
 ### The disambiguation policy this implies — all Tier A, no LLM
 
@@ -680,12 +680,12 @@ of the 2622 routed mentions: 16.8% linked, 2.1% ambiguous, 81.1% NIL
 ```
 
 The headline fell from 15.2% to 13.5% because the false positives are no longer
-counted as links. **SPATIAL ENTITY is the biggest correction**: 23.5% linked
+counted as links. **SPATIAL_ENTITY is the biggest correction**: 23.5% linked
 became 13.2% linked + 10.3% ambiguous, i.e. nearly half its previous "links"
 were arbitrary picks among places sharing a name (7 Sierra Nevadas, 5
 Californias). Those are exactly the population a Tier C reranker with sentence
 context exists for — and they are now labelled as such instead of being wrong
-quietly. BIOTIC ENTITY went 41.4% -> 38.0% linked + 3.4% ambiguous.
+quietly. BIOTIC_ENTITY went 41.4% -> 38.0% linked + 3.4% ambiguous.
 
 ### Note on the existing test suite
 
@@ -757,7 +757,7 @@ singularising the head noun recovers **83 mentions, 3.9% of the NIL set**, acros
 false positives: `landscapes` -> `landscape` -> GeoNames "Landscape",
 `mountain ranges` -> "Mountain Home Range" in Idaho.
 
-**2. SPATIAL ENTITY has the GeoNames analogue of the `fish` problem, and the
+**2. SPATIAL_ENTITY has the GeoNames analogue of the `fish` problem, and the
 existing guard does not cover it.** `wordnet_guard.SPECIFIC_RANKS` is
 species/subspecies only, so nothing fires for places. Split by whether the
 mention carries a capital letter:
@@ -773,11 +773,11 @@ token. So **a proper-name test — any capitalised token in the surface form —
 separates them**, and it is free. Note the hyponym heuristic would NOT work
 here: `landscape` scores 0.
 
-This also means SPATIAL ENTITY's 13.2% linked is itself inflated by about a
+This also means SPATIAL_ENTITY's 13.2% linked is itself inflated by about a
 third.
 
 **3. Scope preference is doing unjustified work inside GeoNames.** `lake` as
-SPATIAL ENTITY returns many `Lake County` entries plus one obscure place whose
+SPATIAL_ENTITY returns many `Lake County` entries plus one obscure place whose
 primary label is exactly "Lake". All share rank (feature codes are not in
 RANK_ORDER, so all sort as unknown), so the label-over-exact tiebreak picks the
 obscure one. Meaningful for an ontology term versus its synonym; arbitrary for
@@ -806,7 +806,7 @@ chasing more recall.
    infrastructure. With 65% NIL this is where the actual de-duplication happens.
 3. **Then Phase 2** (morphology, unrolling) — demoted on the measurement above,
    and still blocked on the unresolved tier/node-identity question.
-4. **Deferred**: WDPA and GMBA for SPATIAL ENTITY recall.
+4. **Deferred**: WDPA and GMBA for SPATIAL_ENTITY recall.
 
 ## Step 1 done — precision fixes (7 Sep 2026)
 
@@ -836,7 +836,7 @@ pre-lowercased string and started failing, correctly.
 
 ### Result
 
-SPATIAL ENTITY 45 linked -> **26 linked**, 35 ambiguous -> 54. Every one of the
+SPATIAL_ENTITY 45 linked -> **26 linked**, 35 ambiguous -> 54. Every one of the
 26 survivors was hand-checked and is a real place: Vietnam, Laos, Cambodia,
 Argentina, Ecuador, Nepal, Himachal Pradesh, Uttarakhand, southern Africa,
 Sierra National Forest, World -> Earth. The 19 that moved were `lake`(8) -> a
@@ -868,7 +868,7 @@ alternate name for both Argentine ranges. 14 genuine candidates; declining is ri
 
 ## Decision: entity type is part of entity identity (7 Sep 2026)
 
-`biodiversity` as BIOTIC PROPERTY and `biodiversity` as BIOTIC ENTITY are **two
+`biodiversity` as BIOTIC_PROPERTY and `biodiversity` as BIOTIC_ENTITY are **two
 entities**, not one entity two annotators disagreed about. Confirmed by Anisia.
 
 Consequences:
@@ -880,14 +880,14 @@ repair upstream.
 
 **Union-type routing was wrong and is retired.** `resolve()` had documented
 multi-type routing as the *normal* case, justified by `lakes` being ABIOTIC
-ENTITY 22x and SPATIAL ENTITY 14x in the gold. That reasoning was backwards:
+ENTITY 22x and SPATIAL_ENTITY 14x in the gold. That reasoning was backwards:
 those are 36 mentions of two entities, not 36 mentions of one entity with a
 disputed type. Measured, unioning changes 135 mentions and the changes are wrong
 in kind — it leaks across ontological roles:
 
-    mountains     as SPATIAL ENTITY   nil      -> ENVO:00000264
-    habitat       as SPATIAL ENTITY   nil      -> ENVO:01000739
-    location      as SPATIAL ENTITY   nil      -> PATO:0000140  (a property)
+    mountains     as SPATIAL_ENTITY   nil      -> ENVO:00000264
+    habitat       as SPATIAL_ENTITY   nil      -> ENVO:01000739
+    location      as SPATIAL_ENTITY   nil      -> PATO:0000140  (a property)
     distribution  as CONCEPT          unrouted -> PATO:0000060
 
 **No reported number changes**: the coverage report already routed per-type, so
@@ -914,11 +914,11 @@ on `uid`, so they need no rework.
 Blocking on (type, head lemma) collapses 2126 NIL mentions to **920 candidate
 blocks**; the largest are:
 
-    [BIOTIC ENTITY | species]        91 mentions, 18 forms
-    [BIOTIC ENTITY | forest]         32 mentions, 10 forms
-    [BIOTIC PROPERTY | richness]     29 mentions,  5 forms
-    [SPATIAL ENTITY | area]          27 mentions, 15 forms
-    [ABIOTIC PROPERTY | temperature] 26 mentions, 16 forms
+    [BIOTIC_ENTITY | species]        91 mentions, 18 forms
+    [BIOTIC_ENTITY | forest]         32 mentions, 10 forms
+    [BIOTIC_PROPERTY | richness]     29 mentions,  5 forms
+    [SPATIAL_ENTITY | area]          27 mentions, 15 forms
+    [ABIOTIC_PROPERTY | temperature] 26 mentions, 16 forms
 
 Blocking is not clustering — it only narrows the candidate set cheaply. Under
 modifier-preserving granularity most members of a block stay separate:
@@ -972,7 +972,7 @@ mentions across 6 abstracts) rose.
 **2. `uid` is not unique — not across files, and not within one.** 15 uids are
 reused inside Mark's file alone, mostly a span recorded twice identically, and
 once (`359f7971e0`, "species" at sentence 159) the *same span* annotated BIOTIC
-ENTITY **and** TEMPORAL PROPERTY — an unresolved type conflict sitting in the
+ENTITY **and** TEMPORAL_PROPERTY — an unresolved type conflict sitting in the
 gold. Keying the table on `uid` silently merged those. Rows are now keyed by
 `mention_id` = `<file>:<uid>#<occurrence>`; `uid` is retained because that is
 what a relation file joins against within its own annotator's data. 27 reuses
@@ -980,13 +980,13 @@ are counted into the sidecar rather than repaired — they are the annotators'
 files, and collapsing duplicates would change span counts other analyses rely on.
 
 **3. Grounding was quietly undoing type-as-identity.** `habitat` is ABIOTIC
-ENTITY in one sentence and BIOTIC ENTITY in another, and both link to
+ENTITY in one sentence and BIOTIC_ENTITY in another, and both link to
 ENVO:01000739 — one entity by the URI, two by the rule. Ten pairs do this
 (`habitat`, `size`, `climate`, `grassland`, `length`, `rhizosphere`,
 `orientation`, `temperate`, `sensitive`, `variability`), every one an annotator
 disagreement about domain or role rather than about which concept is meant.
 Resolved by separating the two notions: `entity_id` is type-scoped
-(`BIOTIC ENTITY@https://www.gbif.org/species/734`) while `authority_uri` carries
+(`BIOTIC_ENTITY@https://www.gbif.org/species/734`) while `authority_uri` carries
 the bare URI. Two entities may share an authority_uri, which RDF renders as two
 nodes with `skos:exactMatch` to one term — visible to a human who may want to
 merge them. Splitting is the reversible error.
@@ -1017,7 +1017,7 @@ The head of it is the measured coverage gap for this domain:
      5 docs  biodiversity         4 docs  higher, diversity, local, data, future
      3 docs  species richness, abundance
 
-`biodiversity` appears twice, as BIOTIC PROPERTY (5 docs) and BIOTIC ENTITY
+`biodiversity` appears twice, as BIOTIC_PROPERTY (5 docs) and BIOTIC_ENTITY
 (4 docs) — two entities, exactly as decided.
 
 ## The identity model, settled (7 Sep 2026)
@@ -1030,7 +1030,7 @@ property, concept — crossed with a **domain** — abiotic, biotic, spatial, �
 
   * `biodiversity` as ENTITY / PROPERTY / CONCEPT — three claims about the
     world, so **three entities**.
-  * `habitat` as ABIOTIC / BIOTIC / SPATIAL ENTITY — two annotators disagreeing
+  * `habitat` as ABIOTIC / BIOTIC / SPATIAL_ENTITY — two annotators disagreeing
     about one thing, and it grounds to ENVO:01000739 every time, so **one
     entity carrying three labels**.
 
@@ -1042,8 +1042,8 @@ within a role.** Each signal alone loses cases the other keeps:
     mountains x2          same words, only one grounded       -> words join
 
 The union is taken as connected components (`cluster.link_signatures`), so
-joining chains: `mountains` typed ABIOTIC ENTITY found ENVO_00000081 while
-`mountains` typed SPATIAL ENTITY found nothing, and because the words join them
+joining chains: `mountains` typed ABIOTIC_ENTITY found ENVO_00000081 while
+`mountains` typed SPATIAL_ENTITY found nothing, and because the words join them
 the whole group inherits the ENVO id.
 
 Effect on the split that prompted this:
@@ -1169,7 +1169,7 @@ once expanded from a genus named in the same abstract:
     O. mykiss  -> Oncorhynchus mykiss    insignis   -> Tadarida insignis
     javanicus  -> Pipistrellus javanicus huttonii   -> Murina huttonii
 
-Small in absolute terms, but these are BIOTIC ENTITY mentions converting
+Small in absolute terms, but these are BIOTIC_ENTITY mentions converting
 straight from NIL to grounded, which is the type where grounding actually works.
 No parser, no model — a regex for `X. epithet`, the genus names already in the
 document, and a lookup that must succeed in GBIF before the expansion is
@@ -1234,7 +1234,7 @@ in `src/linking`, 145 overall.
 
 ## Decision reversed: full-label identity, shared ontology link (7 Sep 2026, after meeting)
 
-`habitat` under ABIOTIC / BIOTIC / SPATIAL ENTITY is **three nodes**, all
+`habitat` under ABIOTIC / BIOTIC / SPATIAL_ENTITY is **three nodes**, all
 carrying the same `authority_uri` — ENVO:01000739 — so the ontological entity
 they share is stated rather than achieved by merging them.
 
@@ -1265,7 +1265,7 @@ updated, with the superseded rule recorded rather than deleted.
 **Decision (Anisia): ENVO and PATO may link to any entity type.** This confirms
 the `universal=True` setting already in `registry.py` and supersedes the reading
 in "Decision: entity type is part of entity identity", which listed `mountains
-as SPATIAL ENTITY -> ENVO:00000264` among the union-routing leaks. Reaching an
+as SPATIAL_ENTITY -> ENVO:00000264` among the union-routing leaks. Reaching an
 ontology from any type is now correct by decision; the gated authorities (GBIF,
 GeoNames) are where per-type routing still bites, and that is where the test
 now probes it.
@@ -1273,7 +1273,7 @@ now probes it.
 Four tests were pinning the pre-universal policy and had been failing since the
 setting changed. Rewritten to pin the same properties under the new one:
 UNROUTED is now unreachable and the test says so and says why; the routing test
-uses GBIF and GeoNames (`Vietnam` as BIOTIC ENTITY, `diptera` as SPATIAL
+uses GBIF and GeoNames (`Vietnam` as BIOTIC_ENTITY, `diptera` as SPATIAL
 ENTITY); `mountain range` is still declined but by the cross-authority rule
 rather than the coreference one, so the reason assertion moved to `landscape`
 and `center`. `UNIFICATION_RULES.md` §5.1 and §8 updated. **77 tests pass, 0
@@ -1311,7 +1311,7 @@ The largest merges are all genuine variants (`endemic/Endemic/endemics`,
 `broadleaf evergreen forest` x3 word orders, `Annamites/Annamite/Annamites:`).
 `higher`(16) and `high`(12) are SINGLE-form clusters — frequent mentions of one
 phrase, not merges — and they split correctly across labels: `higher` is three
-entities, QUALITATIVE / BIOTIC / QUANTITATIVE PROPERTY. Gap report verified
+entities, QUALITATIVE / BIOTIC / QUANTITATIVE_PROPERTY. Gap report verified
 byte-identical across two runs.
 
 Item 30, the domain-expert hand-read, is the remaining acceptance test and needs
@@ -1355,7 +1355,7 @@ three right answers to fix three wrong ones.
 *Not taken — let a concept's own LABEL beat another's synonym*, allowing a
 singular variant, restricted to mentions that already matched so it adds no
 links. Touches only 4 forms corpus-wide, but fixes just 8 of the 14 mentions
-and declines the other 6 (`mountains` as SPATIAL ENTITY would go ambiguous
+and declines the other 6 (`mountains` as SPATIAL_ENTITY would go ambiguous
 across ENVO and GeoNames), and it turns `carnivores` from GBIF *Carnivora* into
 an ambiguity against ECOCORE `carnivore`. A defensible policy change on its own
 merits; not the right way to route around bad data.
@@ -1368,7 +1368,7 @@ and any that no longer fire, so an ENVO upgrade surfaces a stale entry instead
 of silently keeping it. Worth filing with ENVO.
 
 **Result.** All 14 mentions now resolve to ENVO:00000081 *mountain* under both
-ABIOTIC and SPATIAL ENTITY, sharing one `authority_uri` as the identity model
+ABIOTIC and SPATIAL_ENTITY, sharing one `authority_uri` as the identity model
 intends; zero mentions land on seamount; *seamount* itself still resolves to
 its own concept. Corpus totals unchanged at 470 linked / 77 ambiguous / 2,746
 NIL — a re-pointing, not a gain. Artifact rebuilt (sha256 99f5036496ad…).
@@ -1401,7 +1401,7 @@ fix. Re-run against the current guards, both cases now DECLINE:
     landscapes      -> landscape       "common-noun mention matched a named individual place"
     mountain ranges -> mountain range  "candidates in 2 authorities (envo, geonames)"
 
-All 8 forms the fallback would decline are SPATIAL ENTITY, every one caught by
+All 8 forms the fallback would decline are SPATIAL_ENTITY, every one caught by
 the proper-name rule, the cross-authority rule or a rank/scope tie — all three
 added after the original measurement. **The failure mode morphology was
 rejected for is now structurally unreachable.** Zero GeoNames links among the
@@ -1617,9 +1617,9 @@ same modifier-preserving problem from the other direction.
 **As same-entity edges for clustering (Phase 5 item 21): 5 merges, 4 of them
 forbidden.** Grouping the anaphors that share an antecedent:
 
-    mountain decay      This process ABIOTIC PROCESS + process CONCEPT
-    coniferous forest   habitat SPATIAL ENTITY + habitat BIOTIC ENTITY
-    Sierra Nevada …     mountain range ABIOTIC + SPATIAL ENTITY
+    mountain decay      This process ABIOTIC_PROCESS + process CONCEPT
+    coniferous forest   habitat SPATIAL_ENTITY + habitat BIOTIC_ENTITY
+    Sierra Nevada …     mountain range ABIOTIC + SPATIAL_ENTITY
     the Great Escarp…   Escarpment + eastern Escarpment   (same label)
     a novel conservation index (CI)   CI + index           (same label)
 

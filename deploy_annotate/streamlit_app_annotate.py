@@ -16,22 +16,22 @@ CUSTOM = "(custom)"
 
 
 SCHEMA_TYPES_SHORT_TO_TEST = [
-    "ABIOTIC ENTITY",
-    "ABIOTIC PROCESS",
-    "ABIOTIC PROPERTY",
-    "ANTHROPOGENIC ENTITY",
-    "ANTHROPOGENIC PROCESS",
-    "ANTHROPOGENIC PROPERTY",
-    "BIOTIC ENTITY",
-    "BIOTIC PROCESS",
-    "BIOTIC PROPERTY",
+    "ABIOTIC_ENTITY",
+    "ABIOTIC_PROCESS",
+    "ABIOTIC_PROPERTY",
+    "ANTHROPOGENIC_ENTITY",
+    "ANTHROPOGENIC_PROCESS",
+    "ANTHROPOGENIC_PROPERTY",
+    "BIOTIC_ENTITY",
+    "BIOTIC_PROCESS",
+    "BIOTIC_PROPERTY",
     "CONCEPT",
-    "SPATIAL ENTITY",
-    "SPATIAL PROPERTY",
-    "TEMPORAL ENTITY",
-    "TEMPORAL PROPERTY",
-    "QUALITATIVE PROPERTY",
-    "QUANTITATIVE PROPERTY",
+    "SPATIAL_ENTITY",
+    "SPATIAL_PROPERTY",
+    "TEMPORAL_ENTITY",
+    "TEMPORAL_PROPERTY",
+    "QUALITATIVE_PROPERTY",
+    "QUANTITATIVE_PROPERTY",
 ]
 
 
@@ -250,6 +250,13 @@ def normalize_span(s: Dict[str, Any]) -> Dict[str, Any]:
         for k in ("label", "ent_type", "entity", "category"):
             if k in s and s[k]:
                 s["type"] = s[k]; break
+    # Files saved before 2026-11-13 write "BIOTIC ENTITY"; read schema types
+    # in today's spelling ("BIOTIC_ENTITY"). Custom labels are left as typed.
+    t = s.get("type")
+    if isinstance(t, str):
+        u = re.sub(r"[\s_]+", "_", t.strip()).upper()
+        if u in SCHEMA_TYPES_SHORT_TO_TEST:
+            s["type"] = u
     return s
 
 # -------------------- I/O --------------------

@@ -168,7 +168,7 @@ def test_held_out_f1_perfect_match(tmp_path):
 def test_held_out_f1_type_mismatch_strict_vs_boundary(tmp_path):
     agent = _write(tmp_path / "agent.jsonl", [
         {"sentence": "Alpha beta.",
-         "final_entities": [{"text": "Alpha", "entity_type": "ABIOTIC ENTITY", "start": 0, "end": 5}]},
+         "final_entities": [{"text": "Alpha", "entity_type": "ABIOTIC_ENTITY", "start": 0, "end": 5}]},
     ])
     human = _write(tmp_path / "Expert.json", {
         "doc_id": "x",
@@ -199,31 +199,31 @@ def test_held_out_f1_none_when_no_overlap(tmp_path):
 def test_load_expert_rules_json_and_drops_malformed(tmp_path):
     p = tmp_path / "rules.json"
     p.write_text(json.dumps([
-        {"id": "r1", "labels": ["CONCEPT", "ABIOTIC ENTITY"], "rule": "measured → abiotic"},
+        {"id": "r1", "labels": ["CONCEPT", "ABIOTIC_ENTITY"], "rule": "measured → abiotic"},
         {"id": "bad", "labels": ["CONCEPT"]},                 # only one label → dropped
-        {"labels": ["BIOTIC ENTITY", "ANTHROPOGENIC PROCESS"]},  # auto id
+        {"labels": ["BIOTIC_ENTITY", "ANTHROPOGENIC_PROCESS"]},  # auto id
     ]), encoding="utf-8")
     rules = sr.load_expert_rules(p)
     assert len(rules) == 2
-    assert rules[0]["pair"] == frozenset({"CONCEPT", "ABIOTIC ENTITY"})
+    assert rules[0]["pair"] == frozenset({"CONCEPT", "ABIOTIC_ENTITY"})
     assert rules[1]["id"]  # auto-assigned
 
 
 def test_load_expert_rules_csv(tmp_path):
     p = tmp_path / "rules.csv"
-    p.write_text("label_a,label_b,rule\nCONCEPT,ABIOTIC ENTITY,measured thing → abiotic\n",
+    p.write_text("label_a,label_b,rule\nCONCEPT,ABIOTIC_ENTITY,measured thing → abiotic\n",
                  encoding="utf-8")
     rules = sr.load_expert_rules(p)
     assert len(rules) == 1
-    assert rules[0]["pair"] == frozenset({"CONCEPT", "ABIOTIC ENTITY"})
+    assert rules[0]["pair"] == frozenset({"CONCEPT", "ABIOTIC_ENTITY"})
 
 
 def test_rule_coverage_pair_fraction():
     rules = [
-        {"id": "r1", "pair": frozenset({"CONCEPT", "ABIOTIC ENTITY"}),
-         "labels": ["ABIOTIC ENTITY", "CONCEPT"], "rule": "x"},
-        {"id": "r2", "pair": frozenset({"BIOTIC ENTITY", "ANTHROPOGENIC PROCESS"}),
-         "labels": ["ANTHROPOGENIC PROCESS", "BIOTIC ENTITY"], "rule": "y"},
+        {"id": "r1", "pair": frozenset({"CONCEPT", "ABIOTIC_ENTITY"}),
+         "labels": ["ABIOTIC_ENTITY", "CONCEPT"], "rule": "x"},
+        {"id": "r2", "pair": frozenset({"BIOTIC_ENTITY", "ANTHROPOGENIC_PROCESS"}),
+         "labels": ["ANTHROPOGENIC_PROCESS", "BIOTIC_ENTITY"], "rule": "y"},
     ]
     covered = [("concept", "abiotic entity", "if measured → abiotic")]  # case-insensitive
     cov = sr.rule_coverage(rules, covered, semantic=False)

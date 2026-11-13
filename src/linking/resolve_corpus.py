@@ -14,7 +14,7 @@ Rows are keyed by ``mention_id``, not by ``uid``. The annotation files carry a
 ``uid`` per span, but it is not unique — not across annotators, and not even
 within one file. In Mark's file alone 15 uids are reused: mostly a span recorded
 twice identically, and once (`359f7971e0`, "species" at sentence 159) the same
-span annotated BIOTIC ENTITY and TEMPORAL PROPERTY, an unresolved type conflict.
+span annotated BIOTIC_ENTITY and TEMPORAL_PROPERTY, an unresolved type conflict.
 
 Keying on uid would silently drop rows or merge two entities. So ``mention_id``
 is ``<file>:<uid>#<occurrence>``, and ``uid`` is kept on every row because that
@@ -26,7 +26,7 @@ is a plain equality test rather than a similarity score anyone has to threshold.
 
 An ``entity_id`` is either
 
-  * a type-scoped authority identity — ``SPATIAL ENTITY@https://sws.geonames.org/1562822/``
+  * a type-scoped authority identity — ``SPATIAL_ENTITY@https://sws.geonames.org/1562822/``
     — when the mention grounded, or
   * a project-local id — ``mobiko:e<hash>`` — when nothing in any authority
     matched, or
@@ -42,13 +42,13 @@ Why the entity id carries the full label
 ----------------------------------------
 The label schema has two layers: an ontological **role** (entity, process,
 property, concept) and a **domain** (abiotic, biotic, spatial, …). Identity is
-the **pair**, so `habitat` typed ABIOTIC / BIOTIC / SPATIAL ENTITY is three
+the **pair**, so `habitat` typed ABIOTIC / BIOTIC / SPATIAL_ENTITY is three
 nodes — and all three carry the same ``authority_uri``, ENVO:01000739. The
 ontological entity they share is stated explicitly rather than by merging them.
 
-    entity_id      ABIOTIC ENTITY@…/ENVO_01000739
-                   BIOTIC ENTITY@…/ENVO_01000739
-                   SPATIAL ENTITY@…/ENVO_01000739
+    entity_id      ABIOTIC_ENTITY@…/ENVO_01000739
+                   BIOTIC_ENTITY@…/ENVO_01000739
+                   SPATIAL_ENTITY@…/ENVO_01000739
     authority_uri  http://purl.obolibrary.org/obo/ENVO_01000739   (all three)
 
 In RDF that is three nodes with `skos:exactMatch` to one ENVO term. Both
@@ -434,7 +434,7 @@ def gmba_link(dictionary, authority_uri: Optional[str], cache: dict) -> Optional
     if c and c["source"] == "gmba":
         start, crosswalk = c, False
     elif c and c["source"] == "geonames" and c["namespace"] in MOUNTAIN_CODES \
-            and "gmba" in dictionary.sources_for("SPATIAL ENTITY"):
+            and "gmba" in dictionary.sources_for("SPATIAL_ENTITY"):
         hits = {m.uri for m in dictionary.lookup(normalize_key(c["label"]), ["gmba"])}
         if len(hits) == 1:
             start, crosswalk = dictionary.concept(hits.pop()), True

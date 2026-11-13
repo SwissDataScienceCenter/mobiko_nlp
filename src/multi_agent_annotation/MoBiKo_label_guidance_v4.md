@@ -6,7 +6,7 @@ The workflow consists of two steps: **(1) identifying a span** and **(2) labelli
 
 ## Preliminary Comments
 
-- Before identifying and labeling spans, make sure the sentence contains relevant information about mountain biodiversity, i.e. contents that tell something about mountain species biodiversity and ecosystems, their status, trends, and drivers, about their conservation, protection, restoration, and management as well as about the ecosystem services or the nature’s contributions to people they support or deliver.  
+- Before identifying and labeling spans, make sure the sentence contains relevant information about mountain biodiversity, i.e. contents that tell something about mountain species and ecosystems, their status, trends, drivers, about their conservation, protection, restoration, and management as well as about the ecosystem services or the nature’s contributions to people they support or deliver.  
     
 - Ignore sentences consisting of:  
     
@@ -23,8 +23,9 @@ The workflow consists of two steps: **(1) identifying a span** and **(2) labelli
 
 ## Step 1: Identifying Spans
 
+Entity correspond to a noun phrase (\[mountain biodiversity\], \[habitat quality\], \[species richness\], \[relict species\], \[biome affiliation\]) without any function words (articles: “**the** province”, prepositions: “province **of** Parinacota”, conjunctions: “trees **and** mountains”). Any noun/adjective that is related to the main noun of the span can be connected with “HAS\_PROPERTY” relation (“species richness” → “species HAS\_PROPERTY richness”). 
 
-Entity corresponds to a noun phrase (\[mountain biodiversity\], \[habitat quality\], \[species richness\], \[relict species\], \[biome affiliation\]) without any function words (articles: “**the** province”, prepositions: “province **of** Parinacota”, conjunctions: “trees **and** mountains”). Any noun/adjective that is related to the main noun of the span can be connected with “HAS\_PROPERTY” relation (“species richness” → “species HAS\_PROPERTY richness”).
+**NOTE**: these fixes can be done automatically (removal of articles and replacing prepositions with relations). If the span is annotated with a preposition (“centers of species richness”), we leave it as it is: it will be split in the graph into “centers” → “species richness”. 
 
 Here we don’t need to unroll:  
 “**Green and tall** trees” → **tree** HAS\_PROPERTY green   
@@ -37,6 +38,9 @@ Where to unroll:
 \---\> We have 2 core nouns (subjects) with the same property. We unroll them:  
 “Disappearing birds”  
 “Disappearing insects”
+
+Move somewhere else in the guideline:  
+“Biodiversity is increasing”  → “Biodiversity” HAS\_PROCESS “Increasing”
 
 ---
 
@@ -213,7 +217,7 @@ The key question: **can you point to this on a map?**
 - **Mountain glaciers** → `ABIOTIC_ENTITY` (cannot be located on a map as a distinct place)  
 - **Aletsch glaciers** → `SPATIAL_ENTITY` (can be identified and located on a map)
 
-SPATIAL\_ENTITY always gets ABIOTIC\_ENTITY type by default (as a subset of ABIOTIC). SPATIAL is labeled only if the entity can be located on a map.
+SPATIAL_ENTITY always gets ABIOTIC_ENTITY type by default (as a subset of ABIOTIC). SPATIAL is labeled only if the entity can be located on a map.
 
 ---
 
@@ -239,7 +243,7 @@ SPATIAL\_ENTITY always gets ABIOTIC\_ENTITY type by default (as a subset of ABIO
 | mountain | *…using the find function and the keywords "mountain," "montane," and "alpine"…* | `ABIOTIC_ENTITY` |
 | mountains | *Mountains are facing growing environmental, social, and economic challenges* | `ABIOTIC_ENTITY` |
 | montane, alpine | *…using the find function and the keywords "mountain," "montane," and "alpine"…* | `ABIOTIC_PROPERTY` |
-| mountain | *…prioritize areas and populations of an endangered **mountain** tree species…* | `ABIOTIC_PROPERTY (not labeled separately if not split)` |
+| mountain | *…prioritize areas and populations of endangered **mountain** tree species…* | `ABIOTIC_PROPERTY (not labeled separately if not split)` |
 | alpine | Biotic modifier | `BIOTIC_PROPERTY` |
 
 #### *Elevation*
@@ -284,8 +288,8 @@ SPATIAL\_ENTITY always gets ABIOTIC\_ENTITY type by default (as a subset of ABIO
 | crown ages | `BIOTIC_PROPERTY` |
 | biome affiliations | `BIOTIC_PROPERTY` |
 
-**Note if we split into sub-nodes:** in the context of “southern African bats"- → “southern African" is `SPATIAL_PROPERTY` of the BIOTIC\_ENTITY “bats”.   
-“Europear bee-eaters” \---\> european is not a SPATIAL\_PROPERTY of the “bee-eater” but a part the name (check by taxonomy verification). 
+> **Note if we split into sub-nodes:** in the context of “southern African bats"- → “southern African" is `SPATIAL_PROPERTY` of the BIOTIC_ENTITY “bats”.   
+> “Europear bee-eaters” \---\> european is not a SPATIAL_PROPERTY of the “bee-eater” but a part of the name (check by taxonomy verification). 
 
 #### Case B
 
@@ -314,5 +318,64 @@ SPATIAL\_ENTITY always gets ABIOTIC\_ENTITY type by default (as a subset of ABIO
 
 ## General Tiebreaker Rule
 
-**When unsure, choose the category describing the primary referent of the term in the sentence.**
+> **When unsure, choose the category describing the primary referent of the term in the sentence.**
 
+### Spatial vs. Abiotic Entity
+
+The key distinction lies in whether the span denotes a physical landform/environmental component or a named/operational geographic extent.
+
+- **Abiotic Entity:** Physical landforms, geological features, or environmental components that exist as material parts of the landscape (e.g., mountains, mountain ranges, lakes, soil, rock, glaciers). These are classified as `ABIOTIC_ENTITY` regardless of whether they can be located on a map.  
+- **Spatial Entity:** Named geographic regions, administrative boundaries, or operational spatial extents used as reference frames, mapping units, or analytical boundaries (e.g., the Sierra Nevada range, the Alps, protected area boundaries, study regions). These are classified as `SPATIAL_ENTITY`.
+
+**Decision test:** Is the span denoting a physical landform, geological feature, or environmental component? → ABIOTIC_ENTITY. Is the span denoting a named geographic region, administrative boundary, or operational spatial extent used as a reference frame or mapping unit? → SPATIAL_ENTITY.
+
+**Example (paraphrased):** Steep \[mountain slopes\] accelerate soil erosion and nutrient runoff. → ABIOTIC_ENTITY
+
+### Quantitative Property
+
+Ignore statistical/methodological metrics. Spans that merely indicate statistical significance (e.g., 'p-value', 'model fit') are methodological outputs, not ecological properties. 
+
+**Decision test:** Is the span a statistical/methodological term (e.g., p-value, confidence interval, model fit)? → IGNORE. Does the span name a measurable ecological, biological, or environmental attribute that can be quantified (e.g., temperature, abundance, richness, elevation)? → LABEL as the appropriate PROPERTY (e.g., ABIOTIC_PROPERTY, BIOTIC_PROPERTY, SPATIAL_PROPERTY).
+
+**Example (paraphrased):** "Field teams recorded \[canopy density\] across the plots, noting \[several\] rare species." → \[canopy density\]: SPATIAL_PROPERTY
+
+### Values
+
+Split a number from what it counts. 
+
+The counted or measured thing is its own span; the number is a QUANTITATIVE_PROPERTY span; HAS\_VALUE links them.
+
+"28 species" → species HAS\_VALUE 28, not one span "28 species".  
+"2447 domestic species observations" → domestic species observations HAS\_VALUE 2447\.
+
+### Qualitative Property vs. Concept
+
+When a span appears to describe a quality, type, or status, verify whether it is a direct characteristic of the entity or an abstract construct.
+
+- **QUALITATIVE_PROPERTY**: Describes a direct, observable, or definable state, kind, or characteristic of the specific entity itself. It answers 'what kind of X is it?' or 'what state is X in?' and can be directly predicated of the entity.  
+- **CONCEPT**: Describes an abstract, theoretical, systemic, or methodological construct used in analysis, discourse, or frameworks. These represent higher-level categories, statuses, roles, trends, or data types that cannot be directly measured as a state of the entity. Examples include conservation status, ecological role, assumption, trend, scenario, and methodological terms.
+
+**Decision Test:**
+
+- Can the span be directly observed or measured as a state/characteristic of the specific entity it modifies? → QUALITATIVE_PROPERTY  
+- Is the span an abstract, theoretical, systemic, or methodological construct used in analysis, discourse, or frameworks? → CONCEPT
+
+**Decision test:** Can the span be directly observed or measured as a state/characteristic of the specific entity it modifies? → QUALITATIVE_PROPERTY; Is the span an abstract, theoretical, systemic, or methodological construct used in analysis, discourse, or frameworks? → CONCEPT
+
+**Example (paraphrased):** "The policy framework assigns the reserve a \[complete protection status\], treating it as an abstract governance construct rather than a direct physical attribute." → CONCEPT
+
+### BIOTIC_PROCESS → CONCEPT
+
+When terms such as response, dynamics, interaction, occurrence, trend, or pattern refer to statistical findings, theoretical models, analytical constructs, or observational records rather than direct, observable biological actions or events performed by organisms, label them as CONCEPT.
+
+**Decision test:** Does the span refer to a direct, observable biological action or event performed by organisms? → BIOTIC_PROCESS. Does the span refer to a statistical trend, theoretical model, analytical construct, or observational record derived from data or discourse? → CONCEPT.
+
+**Example (paraphrased):** The statistical model revealed a significant \[negative response\] of the alpine flora to warming, indicating that thermal tolerance limits their upward migration. → \[negative response\] → CONCEPT
+
+### ANTHROPOGENIC_ENTITY → CONCEPT
+
+**Human-Made vs. Abstract Constructs** When a span is human-related, determine whether it refers to a physical object or an abstract construct. Human-made does not automatically make a span an ANTHROPOGENIC_ENTITY. Abstract ideas, theoretical frameworks, policies, agreements, and cognitive acts are CONCEPTs, regardless of their human origin.
+
+**Decision test:** Can you physically point to or hold the span as a single tangible object or infrastructure? → ANTHROPOGENIC_ENTITY. Does it refer to an abstract idea, theoretical framework, policy, agreement, or cognitive act? → CONCEPT.
+
+**Example (paraphrased):** The implementation of the \[adaptive management framework\] improved habitat connectivity. → CONCEPT  

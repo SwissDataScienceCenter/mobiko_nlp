@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[3]
     ("Doñana", "Donana"),                                     # diacritics
 ])
 def test_lexical_variants_share_a_key(a, b):
-    assert content_key(a, "BIOTIC ENTITY") == content_key(b, "BIOTIC ENTITY")
+    assert content_key(a, "BIOTIC_ENTITY") == content_key(b, "BIOTIC_ENTITY")
 
 
 @pytest.mark.parametrize("a,b", [
@@ -54,7 +54,7 @@ def test_lexical_variants_share_a_key(a, b):
 ])
 def test_a_modifier_difference_is_a_different_entity(a, b):
     """Modifier-preserving granularity, which is the whole safety argument."""
-    assert content_key(a, "BIOTIC ENTITY") != content_key(b, "BIOTIC ENTITY")
+    assert content_key(a, "BIOTIC_ENTITY") != content_key(b, "BIOTIC_ENTITY")
 
 
 def test_every_label_gets_its_own_node():
@@ -65,10 +65,10 @@ def test_every_label_gets_its_own_node():
     recoverable. An earlier key used the role alone and merged them, which was
     not recoverable afterwards.
     """
-    assert content_key("biodiversity", "BIOTIC PROPERTY") != \
-           content_key("biodiversity", "BIOTIC ENTITY")
+    assert content_key("biodiversity", "BIOTIC_PROPERTY") != \
+           content_key("biodiversity", "BIOTIC_ENTITY")
     keys = {content_key("habitat", t) for t in
-            ("ABIOTIC ENTITY", "BIOTIC ENTITY", "SPATIAL ENTITY")}
+            ("ABIOTIC_ENTITY", "BIOTIC_ENTITY", "SPATIAL_ENTITY")}
     assert len(keys) == 3
 
 
@@ -87,12 +87,12 @@ def test_identity_joins_on_either_words_or_authority():
     the three habitat nodes back together through their shared ENVO id.
     """
     from src.linking.cluster import link_signatures
-    k_m1 = ("key", content_key("mountains", "ABIOTIC ENTITY"))
-    k_m2 = ("key", content_key("mountain", "ABIOTIC ENTITY"))
-    envo = ("uri", "ABIOTIC ENTITY", "ENVO_00000081")
-    k_vn = ("key", content_key("Vietnam", "SPATIAL ENTITY"))
-    k_vn2 = ("key", content_key("Viet Nam", "SPATIAL ENTITY"))
-    geo = ("uri", "SPATIAL ENTITY", "geonames:1562822")
+    k_m1 = ("key", content_key("mountains", "ABIOTIC_ENTITY"))
+    k_m2 = ("key", content_key("mountain", "ABIOTIC_ENTITY"))
+    envo = ("uri", "ABIOTIC_ENTITY", "ENVO_00000081")
+    k_vn = ("key", content_key("Vietnam", "SPATIAL_ENTITY"))
+    k_vn2 = ("key", content_key("Viet Nam", "SPATIAL_ENTITY"))
+    geo = ("uri", "SPATIAL_ENTITY", "geonames:1562822")
 
     comp = link_signatures([(k_m1, envo), (k_m2, None), (k_vn, geo), (k_vn2, geo)])
     # same words and label, only one grounded -> still one entity
@@ -106,7 +106,7 @@ def test_a_shared_authority_does_not_merge_across_labels():
     """The meeting's decision, as a property: three habitat nodes, one ENVO id."""
     from src.linking.cluster import link_signatures
     sigs = []
-    for label in ("ABIOTIC ENTITY", "BIOTIC ENTITY", "SPATIAL ENTITY"):
+    for label in ("ABIOTIC_ENTITY", "BIOTIC_ENTITY", "SPATIAL_ENTITY"):
         sigs.append((("key", content_key("habitat", label)),
                      ("uri", label, "ENVO_01000739")))
     comp = link_signatures(sigs)
@@ -125,7 +125,7 @@ def test_function_words_do_not_split_an_entity(a, b):
     """The key is an unordered multiset, so a preposition or an infinitive
     marker carries nothing that survives into it. All 15 merges this produces
     on the gold were hand-checked and every one is a genuine variant."""
-    assert content_key(a, "BIOTIC PROPERTY") == content_key(b, "BIOTIC PROPERTY")
+    assert content_key(a, "BIOTIC_PROPERTY") == content_key(b, "BIOTIC_PROPERTY")
 
 
 def test_a_phrase_of_only_function_words_keeps_them():
@@ -136,25 +136,25 @@ def test_a_phrase_of_only_function_words_keeps_them():
 
 def test_determiners_are_stripped_but_quantifiers_are_not():
     """"the lake" is "lake"; "all species" is not "species" — the schema types
-    quantifiers as QUANTITATIVE PROPERTY in their own right."""
-    assert content_key("the lake", "ABIOTIC ENTITY") == content_key("lake", "ABIOTIC ENTITY")
-    assert content_key("all species", "BIOTIC ENTITY") != content_key("species", "BIOTIC ENTITY")
+    quantifiers as QUANTITATIVE_PROPERTY in their own right."""
+    assert content_key("the lake", "ABIOTIC_ENTITY") == content_key("lake", "ABIOTIC_ENTITY")
+    assert content_key("all species", "BIOTIC_ENTITY") != content_key("species", "BIOTIC_ENTITY")
 
 
 # ── 2. ids are stable ────────────────────────────────────────────
 
 def test_entity_id_is_content_derived_and_stable():
-    k = content_key("species richness", "BIOTIC PROPERTY")
+    k = content_key("species richness", "BIOTIC_PROPERTY")
     assert entity_id(k) == entity_id(k)
     assert entity_id(k).startswith("mobiko:e")
     # Independent of corpus composition: same phrase, same id, different corpus.
-    assert entity_id(content_key("Species Richness", "BIOTIC PROPERTY")) == entity_id(k)
+    assert entity_id(content_key("Species Richness", "BIOTIC_PROPERTY")) == entity_id(k)
 
 
 def test_cluster_label_is_the_commonest_form_deterministically():
-    c = build_clusters([("u1", "populations", "BIOTIC ENTITY", "d1"),
-                        ("u2", "populations", "BIOTIC ENTITY", "d1"),
-                        ("u3", "population", "BIOTIC ENTITY", "d2")])
+    c = build_clusters([("u1", "populations", "BIOTIC_ENTITY", "d1"),
+                        ("u2", "populations", "BIOTIC_ENTITY", "d1"),
+                        ("u3", "population", "BIOTIC_ENTITY", "d2")])
     (only,) = c.values()
     assert only.label == "populations"
     assert only.n_mentions == 3
@@ -165,8 +165,8 @@ def test_gap_ranking_uses_documents_not_mentions():
     """A phrase used many times in one abstract is that author's habit; one used
     once in many abstracts is domain vocabulary the ontologies lack."""
     c = build_clusters(
-        [("a%d" % i, "lakes", "ABIOTIC ENTITY", "d1") for i in range(20)] +
-        [("b%d" % i, "endemic", "BIOTIC PROPERTY", "d%d" % i) for i in range(5)])
+        [("a%d" % i, "lakes", "ABIOTIC_ENTITY", "d1") for i in range(20)] +
+        [("b%d" % i, "endemic", "BIOTIC_PROPERTY", "d%d" % i) for i in range(5)])
     ranked = rank_by_document_frequency(c)
     assert ranked[0].label == "endemic"      # 5 docs beats 20 mentions in 1
 
@@ -201,7 +201,7 @@ def test_resolution_table_contract(tmp_path):
             assert row["entity_id"], f"{row['outcome']} row carries no entity_id"
 
     # Identity is the ontological ROLE, not the full label: one entity may carry
-    # several domain labels (habitat is ABIOTIC/BIOTIC/SPATIAL ENTITY) but never
+    # several domain labels (habitat is ABIOTIC/BIOTIC/SPATIAL_ENTITY) but never
     # two roles.
     # Identity is the full label, so an entity carries exactly one.
     by_types = {}
@@ -431,7 +431,7 @@ class _StubDict:
     """Stands in for the compiled authorities; only `resolve` is exercised."""
 
 
-def _span(text, concept, scope, etype="BIOTIC ENTITY"):
+def _span(text, concept, scope, etype="BIOTIC_ENTITY"):
     return {"text": text, "canonical_text": text, "entity_type": etype,
             "concept_text": concept, "_concept": concept,
             "concept_text_scope": scope, "concept_source": "surface"}
@@ -520,7 +520,7 @@ def test_abbreviation_expansion(text, want):
     ("Udzungwa Mts.", "Udzungwa Mountains"),
 ])
 def test_an_abbreviated_place_is_the_same_entity_even_ungrounded(a, b):
-    assert content_key(a, "SPATIAL ENTITY") == content_key(b, "SPATIAL ENTITY")
+    assert content_key(a, "SPATIAL_ENTITY") == content_key(b, "SPATIAL_ENTITY")
 
 
 # ── stable ids as the corpus grows ───────────────────────────────
@@ -549,9 +549,9 @@ def _resolve(tmp_path, name, inputs):
 def test_entity_ids_do_not_depend_on_input_order_and_keep_their_aliases(tmp_path):
     a, b = tmp_path / "a.jsonl", tmp_path / "b.jsonl"
     _one_doc(a, "P1", "Insects were sampled at high elevation.",
-             [("Insects", "BIOTIC ENTITY"), ("elevation", "SPATIAL PROPERTY")])
+             [("Insects", "BIOTIC_ENTITY"), ("elevation", "SPATIAL_PROPERTY")])
     _one_doc(b, "P2", "We counted insect species along the elevation gradient.",
-             [("insect", "BIOTIC ENTITY"), ("elevation gradient", "SPATIAL PROPERTY")])
+             [("insect", "BIOTIC_ENTITY"), ("elevation gradient", "SPATIAL_PROPERTY")])
     ab = _resolve(tmp_path, "ab", [a, b])
     ba = _resolve(tmp_path, "ba", [b, a])
     assert ab.keys() == ba.keys()

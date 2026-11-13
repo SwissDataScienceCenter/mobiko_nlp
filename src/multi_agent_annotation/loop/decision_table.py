@@ -30,7 +30,7 @@ _DEFAULT_COLUMNS = ["LABEL", "Question", "Examples", "Definition", "Comment"]
 
 
 def _norm(label: str) -> str:
-    return re.sub(r"\s+", " ", (label or "").strip()).upper()
+    return re.sub(r"[\s_]+", "_", (label or "").strip()).upper()
 
 
 def load_table(path: Path) -> Tuple[List[str], List[Dict[str, str]]]:

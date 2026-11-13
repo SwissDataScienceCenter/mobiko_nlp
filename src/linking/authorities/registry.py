@@ -6,7 +6,7 @@ Why a registry rather than URLs scattered through the fetch code
 ----------------------------------------------------------------
 Every number this pipeline produces is conditional on the vocabulary it matched
 against. ENVO ships a release roughly monthly and GBIF rebuilds its backbone
-several times a year, so "we linked 62% of ABIOTIC ENTITY mentions" is not a
+several times a year, so "we linked 62% of ABIOTIC_ENTITY mentions" is not a
 fact about the pipeline unless the vocabulary is named. A run that cannot say
 which ENVO it used is not reproducible, and re-deriving that after the fact is
 the wound `paper/TODO.md` documents for the annotation runs (4 of 16 carry
@@ -45,6 +45,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,7 +62,7 @@ MANIFEST_PATH = SNAPSHOT_DIR / "manifest.json"
 # ontologies together are 69 MB, but GBIF's backbone alone is 7.7M names and
 # GeoNames 13.5M places, and a single file carrying all three lands near 4 GB.
 # Since a given entity type routes to exactly one group, a collaborator who
-# never grounds SPATIAL ENTITY has no reason to hold GeoNames. So: the
+# never grounds SPATIAL_ENTITY has no reason to hold GeoNames. So: the
 # ontologies are required, taxa and places are opt-in, and the matcher reads
 # whichever artifacts are present.
 ARTIFACT_DIR = SNAPSHOT_DIR
@@ -114,7 +115,7 @@ class Authority:
     licence: str
     size_hint: str
     # GO ships three ontologies in one file; only biological_process is relevant
-    # to BIOTIC PROCESS. None means "take everything".
+    # to BIOTIC_PROCESS. None means "take everything".
     namespace_filter: Optional[str] = None
     universal: bool = False
     notes: str = ""
@@ -147,10 +148,10 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="obograph",
             group="ontologies",
             filename="envo.json",
-            serves=("ABIOTIC ENTITY", "ABIOTIC PROCESS", "ABIOTIC PROPERTY",
-                    "BIOTIC ENTITY", "BIOTIC PROCESS", "BIOTIC PROPERTY",
-                    "ANTHROPOGENIC ENTITY", "ANTHROPOGENIC PROCESS",
-                    "ANTHROPOGENIC PROPERTY"),
+            serves=("ABIOTIC_ENTITY", "ABIOTIC_PROCESS", "ABIOTIC_PROPERTY",
+                    "BIOTIC_ENTITY", "BIOTIC_PROCESS", "BIOTIC_PROPERTY",
+                    "ANTHROPOGENIC_ENTITY", "ANTHROPOGENIC_PROCESS",
+                    "ANTHROPOGENIC_PROPERTY"),
             licence="CC BY 4.0",
             size_hint="~7 MB",
             notes="The widest-coverage authority for this corpus: most mentions "
@@ -168,9 +169,9 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="obograph",
             group="ontologies",
             filename="pato.json",
-            serves=("ABIOTIC PROPERTY", "BIOTIC PROPERTY",
-                    "ANTHROPOGENIC PROPERTY", "SPATIAL PROPERTY",
-                    "QUALITATIVE PROPERTY"),
+            serves=("ABIOTIC_PROPERTY", "BIOTIC_PROPERTY",
+                    "ANTHROPOGENIC_PROPERTY", "SPATIAL_PROPERTY",
+                    "QUALITATIVE_PROPERTY"),
             licence="CC BY 3.0",
             size_hint="~3 MB",
             notes="Qualities and traits. Covers the PROPERTY half of the schema, "
@@ -184,7 +185,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="obograph",
             group="ontologies",
             filename="go-basic.json",
-            serves=("BIOTIC PROCESS",),
+            serves=("BIOTIC_PROCESS",),
             licence="CC BY 4.0",
             size_hint="~110 MB",
             namespace_filter="biological_process",
@@ -201,7 +202,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="obograph",
             group="ontologies",
             filename="ecocore.json",
-            serves=("BIOTIC ENTITY", "BIOTIC PROCESS", "BIOTIC PROPERTY"),
+            serves=("BIOTIC_ENTITY", "BIOTIC_PROCESS", "BIOTIC_PROPERTY"),
             licence="CC BY 4.0",
             size_hint="~10 MB",
             notes="Ecological roles and trophic vocabulary. Added because ENVO, "
@@ -219,7 +220,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="gbif_dwca",
             group="gbif",
             filename="gbif-backbone.zip",
-            serves=("BIOTIC ENTITY",),
+            serves=("BIOTIC_ENTITY",),
             licence="CC BY 4.0",
             size_hint=">1 GB — confirm before fetching",
             notes="Taxon.tsv plus VernacularName.tsv. The vernacular file is what "
@@ -236,7 +237,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="geonames_dump",
             group="geonames",
             filename="geonames-allCountries.zip",
-            serves=("SPATIAL ENTITY",),
+            serves=("SPATIAL_ENTITY",),
             licence="CC BY 4.0",
             size_hint=">1 GB uncompressed — confirm before fetching",
             notes="Filter to feature classes T (mountains), L (parks/areas), "
@@ -252,7 +253,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="wdpa_csv",
             group="wdpa",
             filename=f"WDPA_{WDPA_VERSION}_Public_csv.zip",
-            serves=("SPATIAL ENTITY",),
+            serves=("SPATIAL_ENTITY",),
             licence="WDPA terms of use: non-commercial use, no redistribution of "
                     "the data, cite UNEP-WCMC and IUCN (Protected Planet)",
             size_hint="~29 MB zipped",
@@ -273,7 +274,7 @@ AUTHORITIES: Dict[str, Authority] = {
             fmt="gmba_dbf",
             group="gmba",
             filename="GMBA_Inventory_v2.0_standard.zip",
-            serves=("SPATIAL ENTITY",),
+            serves=("SPATIAL_ENTITY",),
             licence="CC BY 4.0 (cite Snethlage et al. 2022, Sci Data 9:139)",
             size_hint="~186 MB zipped",
             notes="Mountain ranges with a hierarchy (Udzungwa > Eastern Arc "
@@ -431,5 +432,5 @@ def authorities_for(entity_type: str) -> List[Authority]:
     An unknown type returns [] — nothing is grounded, which is the safe outcome:
     a mention we cannot route is a NIL, not a guess.
     """
-    et = (entity_type or "").strip().upper()
+    et = re.sub(r"[\s_]+", "_", (entity_type or "").strip().upper())
     return [a for a in AUTHORITIES.values() if a.universal or et in a.serves]

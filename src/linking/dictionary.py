@@ -20,7 +20,7 @@ same function at match time. If those diverge, exact match silently under-fires
 artifact built by a different normaliser version is refused at open, loudly.
 
 **Missing is not empty.** An absent artifact means a whole entity type cannot be
-grounded — SPATIAL ENTITY scores zero without GeoNames. ``present`` and
+grounded — SPATIAL_ENTITY scores zero without GeoNames. ``present`` and
 ``missing_groups`` are exposed so a report can say "not attempted" rather than
 "attempted and missed", which are very different facts about the pipeline.
 """
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
@@ -146,7 +147,7 @@ class Dictionary:
         Empty means the type is not routable with the artifacts present — which
         the caller must report as "not attempted", not as a miss.
         """
-        gated = self._routing.get((entity_type or "").strip().upper(), set())
+        gated = self._routing.get(re.sub(r"[\s_]+", "_", (entity_type or "").strip().upper()), set())
         return gated | self._universal
 
     # ── lookup ───────────────────────────────────────────────────

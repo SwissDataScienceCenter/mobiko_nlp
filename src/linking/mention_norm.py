@@ -2,7 +2,7 @@
 Single source of truth for MENTION-string normalisation.
 
 Companion to ``multi_agent_annotation/label_norm.py``, which normalises entity
-*labels* ("BIOTIC_ENTITY" -> "BIOTIC ENTITY"). This module normalises the entity
+*labels* ("biotic entity" -> "BIOTIC_ENTITY"). This module normalises the entity
 *strings* themselves ("Lakes " -> "lakes"), which is a different job with a
 different failure mode.
 

@@ -3,7 +3,7 @@
 
 The reported saturation figure (e.g. qwen 99.7%) comes from type_mean_logprob —
 the mean logprob over the tokens of the label as the model writes it out. Labels
-share prefixes (BIOTIC ENTITY / BIOTIC PROPERTY / BIOTIC PROCESS), so a
+share prefixes (BIOTIC_ENTITY / BIOTIC_PROPERTY / BIOTIC_PROCESS), so a
 token-averaged measure mixes an easy decision ("BIOTIC") with the hard one
 (ENTITY vs PROPERTY) and could plausibly wash the latter out. If so, qwen's
 apparent lack of headroom would be an artefact and the RQ2 saturation story

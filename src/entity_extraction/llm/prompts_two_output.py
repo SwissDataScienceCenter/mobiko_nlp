@@ -135,12 +135,12 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"mention_text": "Amazon rainforest", "type": "SPATIAL ENTITY", "start_char": 4, "end_char": 21, "concept_text": "Amazon rainforest", "note": None, "uncertain": false}},
-        {{"mention_text": "increase in temperature", "type": "ABIOTIC PROCESS", "start_char": 33, "end_char": 53, "concept_text": "temperature increase", "concept_note": None, "note": None, "uncertain": false}}
+        {{"mention_text": "Amazon rainforest", "type": "SPATIAL_ENTITY", "start_char": 4, "end_char": 21, "concept_text": "Amazon rainforest", "note": None, "uncertain": false}},
+        {{"mention_text": "increase in temperature", "type": "ABIOTIC_PROCESS", "start_char": 33, "end_char": 53, "concept_text": "temperature increase", "concept_note": None, "note": None, "uncertain": false}}
     ],
     "rejected": [],
     "missing": [
-        {{"text": "past decade", "concept_text": "past decade", "reason": "Increase in temperature happens in a temporal entity.", "type": "TEMPORAL ENTITY", "start_char": 78, "end_char": 89}}
+        {{"text": "past decade", "concept_text": "past decade", "reason": "Increase in temperature happens in a temporal entity.", "type": "TEMPORAL_ENTITY", "start_char": 78, "end_char": 89}}
     ]
     "notes": "temperature mapped to increase in temperature"
 }}}}
@@ -154,15 +154,15 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"mention_text": "Deforestation", "type": "ABIOTIC PROCESS", "start_char": 0, "end_char": 13, "concept_text": "deforestation", "concept_note": None, "note": None, "uncertain": false}},
-        {{"mention_text": "Congo Basin", "type": "SPATIAL ENTITY", "start_char": 21, "end_char": 32, "concept_text": "Congo Basin", "concept_note": None, "note": None, "uncertain": false}},
-        {{"mention_text": "species", "type": "BIOTIC ENTITY", "start_char": 57, "end_char": 64, "concept_text": "species", "concept_note": None, "note": None, "uncertain": false}}
+        {{"mention_text": "Deforestation", "type": "ABIOTIC_PROCESS", "start_char": 0, "end_char": 13, "concept_text": "deforestation", "concept_note": None, "note": None, "uncertain": false}},
+        {{"mention_text": "Congo Basin", "type": "SPATIAL_ENTITY", "start_char": 21, "end_char": 32, "concept_text": "Congo Basin", "concept_note": None, "note": None, "uncertain": false}},
+        {{"mention_text": "species", "type": "BIOTIC_ENTITY", "start_char": 57, "end_char": 64, "concept_text": "species", "concept_note": None, "note": None, "uncertain": false}}
     ],
     "rejected": [],
     "missing": [
-        {{"mention_text": "numerous", "type": "QUALITATIVE PROPERTY", "start_char": 48, "end_char": 64, "concept_text": "numerous", "concept_note": None, "reason": "Missing property of species", "uncertain": false}}
+        {{"mention_text": "numerous", "type": "QUALITATIVE_PROPERTY", "start_char": 48, "end_char": 64, "concept_text": "numerous", "concept_note": None, "reason": "Missing property of species", "uncertain": false}}
         ],
-    "notes": "ABIOTIC PROPERTY vs ABIOTIC PROCESS: chose PROCESS for Deforestation"
+    "notes": "ABIOTIC_PROPERTY vs ABIOTIC_PROCESS: chose PROCESS for Deforestation"
 }}}}
 
 {{{{
@@ -174,18 +174,18 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"mention_text": "fragmentation", "type": "BIOTIC PROCESS", "start_char": 17, "end_char": 30, "concept_text": "habitat fragmentation", "concept_note": "habitat loss and habitat fragmentation are two entities", "note": None, "uncertain": false}},
-        {{"mention_text": "biodiversity", "type": "BIOTIC ENTITY", "start_char": 32, "end_char": 49, "concept_text": "biodiversity", "concept_note": None, "note": None, "uncertain": false}},
-        {{"mention_text": "carnivores", "type": "BIOTIC ENTITY", "start_char": 65, "end_char": 107, "concept_text": "carnivores", "concept_note": None, "note": None, "uncertain": false}}
+        {{"mention_text": "fragmentation", "type": "BIOTIC_PROCESS", "start_char": 17, "end_char": 30, "concept_text": "habitat fragmentation", "concept_note": "habitat loss and habitat fragmentation are two entities", "note": None, "uncertain": false}},
+        {{"mention_text": "biodiversity", "type": "BIOTIC_ENTITY", "start_char": 32, "end_char": 49, "concept_text": "biodiversity", "concept_note": None, "note": None, "uncertain": false}},
+        {{"mention_text": "carnivores", "type": "BIOTIC_ENTITY", "start_char": 65, "end_char": 107, "concept_text": "carnivores", "concept_note": None, "note": None, "uncertain": false}}
     ],
     "rejected": [],
     "missing": [        
-        {{"mention_text": "Habitat loss", "type": "ABIOTIC PROCESS", "start_char": 0, "end_char": 12, "concept_text": "habitat loss", "concept_note": "habitat loss and habitat fragmentation are two entities", "note": None, "uncertain": false}},
-        {{"mention_text": "dispersion", "type": "BIOTIC PROPERTY", "start_char": 88, "end_char": 98, "concept_text": "dispersion", "concept_note": None, "reason": "Missing property related to carnivores", "uncertain": false}},
-        {{"mention_text": "population viability", "type": "BIOTIC PROPERTY", "start_char": 103, "end_char": 123, "concept_text": "population viability", "concept_note": None, "reason": "Missing property related to carnivores", "uncertain": false}},
-        {{"mention_text": "reduced", "type": "ABIOTIC PROPERTY", "start_char": 143, "end_char": 151, "concept_text": "reduced", "concept_note": None, "uncertain": false}},
-        {{"mention_text": "available habitat", "type": "ABIOTIC ENTITY", "start_char": 151, "end_char": 168, "concept_text": "reduced available habitat", "concept_note": None, "reason": "Missing entity related to carnivores", "uncertain": false}},
-        {{"mention_text": "anthropogenic elements", "type": "ANTHROPOGENIC ENTITY", "start_char": 173, "end_char": 195, "concept_text": "anthropogenic elements", "concept_note": None, "reason": "Missing entity related to human impact on carnivores", "uncertain": false}},
+        {{"mention_text": "Habitat loss", "type": "ABIOTIC_PROCESS", "start_char": 0, "end_char": 12, "concept_text": "habitat loss", "concept_note": "habitat loss and habitat fragmentation are two entities", "note": None, "uncertain": false}},
+        {{"mention_text": "dispersion", "type": "BIOTIC_PROPERTY", "start_char": 88, "end_char": 98, "concept_text": "dispersion", "concept_note": None, "reason": "Missing property related to carnivores", "uncertain": false}},
+        {{"mention_text": "population viability", "type": "BIOTIC_PROPERTY", "start_char": 103, "end_char": 123, "concept_text": "population viability", "concept_note": None, "reason": "Missing property related to carnivores", "uncertain": false}},
+        {{"mention_text": "reduced", "type": "ABIOTIC_PROPERTY", "start_char": 143, "end_char": 151, "concept_text": "reduced", "concept_note": None, "uncertain": false}},
+        {{"mention_text": "available habitat", "type": "ABIOTIC_ENTITY", "start_char": 151, "end_char": 168, "concept_text": "reduced available habitat", "concept_note": None, "reason": "Missing entity related to carnivores", "uncertain": false}},
+        {{"mention_text": "anthropogenic elements", "type": "ANTHROPOGENIC_ENTITY", "start_char": 173, "end_char": 195, "concept_text": "anthropogenic elements", "concept_note": None, "reason": "Missing entity related to human impact on carnivores", "uncertain": false}},
     ],
     "notes": ""
 }}}}
@@ -201,9 +201,9 @@ EXAMPLES:
     ],
   "response": {{
     "accepted": [
-      {{"mention_text": "nature conservation", "type": "ANTHROPOGENIC PROCESS", "start_char": 22, "end_char": 41, "concept_text": "nature conservation", "concept_note": "Canonical already", "note": "Institutional / management activity; treat as anthropogenic process.", "uncertain": false}},
-      {{"mention_text": "new PAs", "type": "ANTHROPOGENIC ENTITY", "start_char": 64, "end_char": 70, "concept_text": "protected areas", "concept_note": "Abbreviation expansion: PAs → protected areas", "note": "PAs likely means protected areas; keep mention as-is, normalize concept.", "uncertain": true}},
-      {{"mention_text": "man-altered landscape", "type": "ANTHROPOGENIC ENTITY", "start_char": 120, "end_char": 142, "concept_text": "human-altered landscape", "concept_note": "Normalize wording", "note: None, "uncertain": false}}
+      {{"mention_text": "nature conservation", "type": "ANTHROPOGENIC_PROCESS", "start_char": 22, "end_char": 41, "concept_text": "nature conservation", "concept_note": "Canonical already", "note": "Institutional / management activity; treat as anthropogenic process.", "uncertain": false}},
+      {{"mention_text": "new PAs", "type": "ANTHROPOGENIC_ENTITY", "start_char": 64, "end_char": 70, "concept_text": "protected areas", "concept_note": "Abbreviation expansion: PAs → protected areas", "note": "PAs likely means protected areas; keep mention as-is, normalize concept.", "uncertain": true}},
+      {{"mention_text": "man-altered landscape", "type": "ANTHROPOGENIC_ENTITY", "start_char": 120, "end_char": 142, "concept_text": "human-altered landscape", "concept_note": "Normalize wording", "note: None, "uncertain": false}}
     ],
     "rejected": [
       {{"text": "isolated islands of nature", "reason": "metaphorical phrasing; unclear mapping to a single concrete entity type without additional context"}},

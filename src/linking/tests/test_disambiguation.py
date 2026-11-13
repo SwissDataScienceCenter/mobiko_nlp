@@ -4,7 +4,7 @@ Tests for the Tier A disambiguation policy.
 These lock in a correctness fix, not a preference. The first version of the
 matcher took the first row of a lookup, which silently converted every ambiguity
 into a confident answer. Measured on the human gold that made `diptera` — the
-single most frequent BIOTIC ENTITY link, 16 mentions — resolve to *Saxifraga*, a
+single most frequent BIOTIC_ENTITY link, 16 mentions — resolve to *Saxifraga*, a
 plant genus carrying *Diptera* as an internal name, and `fish` resolve to
 *Gadus morhua*.
 
@@ -67,7 +67,7 @@ def d():
     ("beetle", "Coleoptera", "order"),            # vs an arbitrary species
 ])
 def test_rank_preference_picks_the_broader_taxon(d, mention, expect_label, expect_rank):
-    r = resolve(d, mention, "BIOTIC ENTITY")
+    r = resolve(d, mention, "BIOTIC_ENTITY")
     assert r.outcome is Outcome.LINKED, f"{mention}: {r.reason}"
     assert r.match.label == expect_label
     assert r.match.rank == expect_rank
@@ -76,7 +76,7 @@ def test_rank_preference_picks_the_broader_taxon(d, mention, expect_label, expec
 @needs_gbif
 def test_saxifraga_is_never_the_answer_for_diptera(d):
     """The specific regression, pinned by URI."""
-    r = resolve(d, "diptera", "BIOTIC ENTITY")
+    r = resolve(d, "diptera", "BIOTIC_ENTITY")
     assert r.uri != "https://www.gbif.org/species/2987833"
     assert r.uri == "https://www.gbif.org/species/811"
 
@@ -86,7 +86,7 @@ def test_saxifraga_is_never_the_answer_for_diptera(d):
 @needs_gbif
 @pytest.mark.skipif(not wordnet_guard.available(), reason="WordNet corpus absent")
 def test_generic_mention_is_not_resolved_to_one_species(d):
-    r = resolve(d, "fish", "BIOTIC ENTITY")
+    r = resolve(d, "fish", "BIOTIC_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
     assert "generic" in r.reason
 
@@ -102,7 +102,7 @@ def test_specific_vernacular_still_resolves_to_its_species(d, mention, expect):
     Structurally identical to the `fish` case — single, species-rank, reached by
     a vernacular alias — so only a fact about the MENTION can separate them.
     """
-    r = resolve(d, mention, "BIOTIC ENTITY")
+    r = resolve(d, mention, "BIOTIC_ENTITY")
     assert r.outcome is Outcome.LINKED, f"{mention}: {r.reason}"
     assert r.match.label == expect
 
@@ -112,7 +112,7 @@ def test_specific_vernacular_still_resolves_to_its_species(d, mention, expect):
                                            ("mammals", "Mammalia")])
 def test_generic_mention_may_link_to_a_generic_taxon(d, mention, label):
     """Genericness alone is not disqualifying — only genericness vs a species."""
-    r = resolve(d, mention, "BIOTIC ENTITY")
+    r = resolve(d, mention, "BIOTIC_ENTITY")
     assert r.outcome is Outcome.LINKED, f"{mention}: {r.reason}"
     assert r.match.label == label
 
@@ -128,7 +128,7 @@ def test_guard_is_inert_when_wordnet_is_missing(monkeypatch):
 @needs_gbif
 @pytest.mark.parametrize("mention", ["trout", "dung beetle"])
 def test_many_same_rank_candidates_are_ambiguous(d, mention):
-    r = resolve(d, mention, "BIOTIC ENTITY")
+    r = resolve(d, mention, "BIOTIC_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
     assert len(r.candidates) > 1
 
@@ -136,7 +136,7 @@ def test_many_same_rank_candidates_are_ambiguous(d, mention):
 @needs_geonames
 def test_places_sharing_a_name_are_ambiguous(d):
     """There really are several Sierra Nevadas; context is needed, not a guess."""
-    r = resolve(d, "sierra nevada", "SPATIAL ENTITY")
+    r = resolve(d, "sierra nevada", "SPATIAL_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
 
 
@@ -147,7 +147,7 @@ def test_unambiguous_place_resolves(d):
     Passed as it appears in text, not pre-lowercased: casefolding destroys the
     capitalisation the proper-name rule reads. See resolve()'s contract.
     """
-    r = resolve(d, "Carpathian Mountains", "SPATIAL ENTITY")
+    r = resolve(d, "Carpathian Mountains", "SPATIAL_ENTITY")
     assert r.outcome is Outcome.LINKED
     assert r.uri == "https://sws.geonames.org/682674/"
 
@@ -177,14 +177,14 @@ def test_every_type_routes_while_the_ontologies_are_universal(d):
 
 def test_nil_is_not_unrouted(d):
     """Routed and searched, but absent from every vocabulary."""
-    r = resolve(d, "species richness", "BIOTIC PROPERTY")
+    r = resolve(d, "species richness", "BIOTIC_PROPERTY")
     assert r.outcome is Outcome.NIL
 
 
 def test_every_non_linked_outcome_explains_itself(d):
     """The unlinked set feeds NIL clustering, which needs to know why."""
-    for mention, etype in [("sdg", "CONCEPT"), ("species richness", "BIOTIC PROPERTY"),
-                           ("qqzzxx", "ABIOTIC ENTITY")]:
+    for mention, etype in [("sdg", "CONCEPT"), ("species richness", "BIOTIC_PROPERTY"),
+                           ("qqzzxx", "ABIOTIC_ENTITY")]:
         r = resolve(d, mention, etype)
         assert r.outcome is not Outcome.LINKED
         assert r.reason, f"{mention} gave {r.outcome} with no reason"
@@ -203,18 +203,18 @@ def test_a_gated_authority_answers_only_for_the_types_it_serves(d):
     which is exactly why they stayed gated.
     """
     # GeoNames is not consulted for a living thing...
-    assert resolve(d, "Vietnam", "BIOTIC ENTITY").outcome is not Outcome.LINKED
+    assert resolve(d, "Vietnam", "BIOTIC_ENTITY").outcome is not Outcome.LINKED
     # ...nor GBIF for a place.
-    assert resolve(d, "diptera", "SPATIAL ENTITY").outcome is not Outcome.LINKED
+    assert resolve(d, "diptera", "SPATIAL_ENTITY").outcome is not Outcome.LINKED
     # Under the types they do serve, both link.
-    assert resolve(d, "Vietnam", "SPATIAL ENTITY").match.source == "geonames"
-    assert resolve(d, "diptera", "BIOTIC ENTITY").match.source == "gbif"
+    assert resolve(d, "Vietnam", "SPATIAL_ENTITY").match.source == "geonames"
+    assert resolve(d, "diptera", "BIOTIC_ENTITY").match.source == "gbif"
 
 
 def test_same_string_under_two_types_is_two_entities(d):
-    """`biodiversity` is BIOTIC PROPERTY 11x and BIOTIC ENTITY 9x in the gold.
+    """`biodiversity` is BIOTIC_PROPERTY 11x and BIOTIC_ENTITY 9x in the gold.
     They resolve independently; neither borrows the other's route."""
-    a = resolve(d, "biodiversity", "BIOTIC PROPERTY")
+    a = resolve(d, "biodiversity", "BIOTIC_PROPERTY")
     b = resolve(d, "biodiversity", "CONCEPT")
     assert a.entity_type != b.entity_type
     # CONCEPT reaches ENVO and PATO like every other type; neither carries
@@ -245,7 +245,7 @@ def test_generic_terms_do_not_have_a_hyponym_floor():
 def test_no_species_link_in_the_gold_comes_from_a_hyponym_bearing_mention(d):
     """The property the guard actually relies on.
 
-    Over every BIOTIC ENTITY mention in the human gold that resolves to a
+    Over every BIOTIC_ENTITY mention in the human gold that resolves to a
     species or subspecies, the mention's hyponym count must be 0. That is the
     whole population where the guard can fail open, so it is the population
     worth asserting over rather than a hand-picked list.
@@ -263,9 +263,9 @@ def test_no_species_link_in_the_gold_comes_from_a_hyponym_bearing_mention(d):
     checked = 0
     for path in paths:
         for text, raw_type in iter_mentions(path):
-            if canonicalize_entity_type(raw_type) != "BIOTIC ENTITY":
+            if canonicalize_entity_type(raw_type) != "BIOTIC_ENTITY":
                 continue
-            r = resolve(d, text, "BIOTIC ENTITY")
+            r = resolve(d, text, "BIOTIC_ENTITY")
             if r.outcome is Outcome.LINKED and (r.match.rank or "") in ("species", "subspecies"):
                 checked += 1
                 assert wordnet_guard.hyponym_count(text) == 0, (
@@ -286,7 +286,7 @@ def test_rank_preference_never_ranks_across_authorities(d):
     genus. Two authorities answering is two kinds of claim with no principled
     tiebreak, so it must be AMBIGUOUS.
     """
-    r = resolve(d, "biota", "BIOTIC ENTITY")
+    r = resolve(d, "biota", "BIOTIC_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
     assert "authorities" in r.reason
     assert {m.source for m in r.candidates} == {"envo", "gbif"}
@@ -300,11 +300,11 @@ def test_a_truncated_candidate_set_is_never_decided_on(d):
     policy — `beetle` has 65 candidates and an earlier 50-row cap returned the
     right answer only because Coleoptera happened to land inside the window.
     """
-    capped = resolve(d, "beetle", "BIOTIC ENTITY", limit=10)
+    capped = resolve(d, "beetle", "BIOTIC_ENTITY", limit=10)
     assert capped.outcome is Outcome.AMBIGUOUS
     assert "cap" in capped.reason
     # With room to enumerate, the same mention resolves.
-    full = resolve(d, "beetle", "BIOTIC ENTITY")
+    full = resolve(d, "beetle", "BIOTIC_ENTITY")
     assert full.outcome is Outcome.LINKED
     assert full.match.label == "Coleoptera"
 
@@ -312,8 +312,8 @@ def test_a_truncated_candidate_set_is_never_decided_on(d):
 def test_resolution_is_deterministic(d):
     """Same input, same artifacts, same answer — the property that makes a
     collaborator's run comparable to ours."""
-    for mention, etype in [("beetle", "BIOTIC ENTITY"), ("biota", "BIOTIC ENTITY"),
-                           ("sierra nevada", "SPATIAL ENTITY"), ("lake", "ABIOTIC ENTITY")]:
+    for mention, etype in [("beetle", "BIOTIC_ENTITY"), ("biota", "BIOTIC_ENTITY"),
+                           ("sierra nevada", "SPATIAL_ENTITY"), ("lake", "ABIOTIC_ENTITY")]:
         runs = [resolve(d, mention, etype) for _ in range(5)]
         assert len({(r.outcome, r.uri) for r in runs}) == 1, f"{mention} varied"
 
@@ -347,7 +347,7 @@ def test_coverage_report_is_byte_reproducible():
 def test_common_noun_does_not_resolve_to_a_named_place(d, mention):
     """"the landscape" denotes something, but not the settlement called
     Landscape. None of these may be bound to a place by spelling alone."""
-    assert resolve(d, mention, "SPATIAL ENTITY").outcome is Outcome.AMBIGUOUS
+    assert resolve(d, mention, "SPATIAL_ENTITY").outcome is Outcome.AMBIGUOUS
 
 
 @needs_geonames
@@ -359,9 +359,9 @@ def test_a_common_noun_is_declined_as_a_coreference_question(d, mention):
 
     `mountain range` is excluded: it is still declined, but now by the
     cross-authority rule, because since the ontologies became universal ENVO
-    answers for SPATIAL ENTITY alongside GeoNames. Same refusal, earlier gate.
+    answers for SPATIAL_ENTITY alongside GeoNames. Same refusal, earlier gate.
     """
-    r = resolve(d, mention, "SPATIAL ENTITY")
+    r = resolve(d, mention, "SPATIAL_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
     assert "coreference" in r.reason
 
@@ -374,7 +374,7 @@ def test_a_common_noun_is_declined_as_a_coreference_question(d, mention):
 def test_a_capitalised_token_anywhere_is_enough(d, mention, uri):
     """`southern Africa` passes on *Africa*, so the test is "any token",
     not "the first token"."""
-    r = resolve(d, mention, "SPATIAL ENTITY")
+    r = resolve(d, mention, "SPATIAL_ENTITY")
     assert r.outcome is Outcome.LINKED
     assert r.uri == uri
 
@@ -385,7 +385,7 @@ def test_scope_preference_is_not_applied_between_places(d):
     official name is exactly "Lake". Preferring label-over-synonym picked the
     obscure one — a tiebreak that means something for a term and its synonym and
     nothing for two different places."""
-    r = resolve(d, "lake", "SPATIAL ENTITY")
+    r = resolve(d, "lake", "SPATIAL_ENTITY")
     assert r.outcome is Outcome.AMBIGUOUS
     assert len(r.candidates) > 5
 
@@ -440,17 +440,17 @@ def test_mountains_is_not_an_undersea_mountain(d, mention):
     mis-scoped synonym from a correct one — they are string-identical. This
     test fails if the artifact predates the correction.
     """
-    assert resolve(d, mention, "ABIOTIC ENTITY").match.curie == "ENVO:00000081"
+    assert resolve(d, mention, "ABIOTIC_ENTITY").match.curie == "ENVO:00000081"
 
 
 def test_the_scope_correction_does_not_disturb_seamount(d):
     """Demoting the bad alias must not cost *seamount* its own name."""
-    assert resolve(d, "seamount", "ABIOTIC ENTITY").match.curie == "ENVO:00000264"
+    assert resolve(d, "seamount", "ABIOTIC_ENTITY").match.curie == "ENVO:00000264"
 
 
 def test_proper_name_rule_does_not_apply_to_class_naming_sources(d):
     """Ontology and taxon concepts name CLASSES, so a lowercase common noun is
     exactly what should match them."""
-    r = resolve(d, "lake", "ABIOTIC ENTITY")
+    r = resolve(d, "lake", "ABIOTIC_ENTITY")
     assert r.outcome is Outcome.LINKED
     assert r.match.curie == "ENVO:00000020"

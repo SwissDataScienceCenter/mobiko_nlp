@@ -81,7 +81,7 @@ BATCH = 1000
 
 
 def type_label(entity_type: str | None) -> str | None:
-    """``BIOTIC ENTITY`` -> ``BioticEntity``: a node label, so the browser colours by type."""
+    """``BIOTIC_ENTITY`` -> ``BioticEntity``: a node label, so the browser colours by type."""
     words = re.findall(r"[A-Za-z0-9]+", entity_type or "")
     label = "".join(w.capitalize() for w in words)
     if not label:

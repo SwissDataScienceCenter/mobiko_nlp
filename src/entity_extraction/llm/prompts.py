@@ -43,7 +43,7 @@ Provided schema: {SCHEMA_BIODIV_SHORT}
 
 Return STRICT JSON only, matching this schema:
 {{
-  "accepted": [{{"text":"...", "type":"BIOTIC PROPERTY", "start_char":int, "end_char":int}}],
+  "accepted": [{{"text":"...", "type":"BIOTIC_PROPERTY", "start_char":int, "end_char":int}}],
   "notes": "optional short string"
 }}
 Do not include explanations outside JSON. If unsure about spans, estimate conservatively.
@@ -92,7 +92,7 @@ Provided schema (allowed values, no others): {SCHEMA_BIODIV_SHORT}
 
 Return STRICT JSON only, matching this schema:
 {{
-  "accepted": [{{"text":"...", "type": "BIOTIC PROPERTY", "start_char":int, "end_char":int}}],
+  "accepted": [{{"text":"...", "type": "BIOTIC_PROPERTY", "start_char":int, "end_char":int}}],
   "rejected": [{{"text":"...", "reason":"..."}}],
   "missing":  [{{"text":"...", "type": "CONCEPT", "start_char":int, "end_char":int, "note":"optional"}}],
   "notes": "optional short string"
@@ -123,12 +123,12 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"text": "Amazon rainforest", "type": "SPATIAL ENTITY", "start_char": 4, "end_char": 21}},
-        {{"text": "increase in temperature", "type": "ABIOTIC PROCESS", "start_char": 33, "end_char": 53}}
+        {{"text": "Amazon rainforest", "type": "SPATIAL_ENTITY", "start_char": 4, "end_char": 21}},
+        {{"text": "increase in temperature", "type": "ABIOTIC_PROCESS", "start_char": 33, "end_char": 53}}
         
     ],
     "rejected": [],
-    "missing": [{{"text": "past decade", "reason": "Increase in temperature happens in a temporal entity.", "type": "TEMPORAL ENTITY", "start_char": 78, "end_char": 89}}
+    "missing": [{{"text": "past decade", "reason": "Increase in temperature happens in a temporal entity.", "type": "TEMPORAL_ENTITY", "start_char": 78, "end_char": 89}}
 ],
     "notes": "temperature mapped to increase in temperature"
 }}}}
@@ -142,13 +142,13 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"text": "Deforestation", "type": "ABIOTIC PROCESS", "start_char": 0, "end_char": 13}},
-        {{"text": "Congo Basin", "type": "SPATIAL ENTITY", "start_char": 21, "end_char": 32}},
-        {{"text": "species", "type": "BIOTIC ENTITY", "start_char": 57, "end_char": 64}}
+        {{"text": "Deforestation", "type": "ABIOTIC_PROCESS", "start_char": 0, "end_char": 13}},
+        {{"text": "Congo Basin", "type": "SPATIAL_ENTITY", "start_char": 21, "end_char": 32}},
+        {{"text": "species", "type": "BIOTIC_ENTITY", "start_char": 57, "end_char": 64}}
     ],
     "rejected": [],
     "missing": [],
-    "notes": "ABIOTIC PROPERTY vs ABIOTIC PROCESS: chose PROCESS for Deforestation"
+    "notes": "ABIOTIC_PROPERTY vs ABIOTIC_PROCESS: chose PROCESS for Deforestation"
 }}}}
 
 {{
@@ -160,8 +160,8 @@ EXAMPLES:
 ],
 "response": {{
     "accepted": [
-        {{"text": "population decrease rate", "type": "BIOTIC PROPERTY", "start_char": 4, "end_char": 28}},
-        {{"text": "mountain gorillas", "type": "BIOTIC ENTITY", "start_char": 32, "end_char": 49}},
+        {{"text": "population decrease rate", "type": "BIOTIC_PROPERTY", "start_char": 4, "end_char": 28}},
+        {{"text": "mountain gorillas", "type": "BIOTIC_ENTITY", "start_char": 32, "end_char": 49}},
         {{"text": "conservation management measures", "type": "ANTROPOGENIC PROCESS", "start_char": 65, "end_char": 107}}
     ],
     "rejected": [],
@@ -179,8 +179,8 @@ EXAMPLES:
 "response": {{
     "accepted": [
         {{"text": "hunting", "type": "ANTROPOGENIC PROCESS", "start_char": 8, "end_char": 15}},
-        {{"text": "snow leopards", "type": "BIOTIC ENTITY", "start_char": 19, "end_char": 32}},
-        {{"text": "Central Asia", "type": "SPATIAL ENTITY", "start_char": 52, "end_char": 63}}
+        {{"text": "snow leopards", "type": "BIOTIC_ENTITY", "start_char": 19, "end_char": 32}},
+        {{"text": "Central Asia", "type": "SPATIAL_ENTITY", "start_char": 52, "end_char": 63}}
     ],
     "rejected": [],
     "missing": [],

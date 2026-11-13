@@ -51,27 +51,27 @@ from src.multi_agent_annotation.multi_agent_annotation_ag2 import (
 
 SAMPLE_SCHEMA = {
     "HAS_PROPERTY": [
-        ["BIOTIC ENTITY", "BIOTIC PROPERTY"],
-        ["ABIOTIC ENTITY", "ABIOTIC PROPERTY"],
+        ["BIOTIC_ENTITY", "BIOTIC_PROPERTY"],
+        ["ABIOTIC_ENTITY", "ABIOTIC_PROPERTY"],
     ],
     "LOCATED_IN": [
-        ["BIOTIC ENTITY", "SPATIAL ENTITY"],
-        ["BIOTIC COLLECTIVE ENTITY", "SPATIAL ENTITY"],
+        ["BIOTIC_ENTITY", "SPATIAL_ENTITY"],
+        ["BIOTIC_COLLECTIVE_ENTITY", "SPATIAL_ENTITY"],
     ],
 }
 
 SAMPLE_SEEDS = {
     "HAS_PROPERTY": [
         {
-            "e1": {"text": "species", "type": "BIOTIC ENTITY"},
-            "e2": {"text": "density", "type": "BIOTIC PROPERTY"},
+            "e1": {"text": "species", "type": "BIOTIC_ENTITY"},
+            "e2": {"text": "density", "type": "BIOTIC_PROPERTY"},
             "sentence": "The species density was high in this region.",
         }
     ],
     "LOCATED_IN": [
         {
-            "e1": {"text": "population", "type": "BIOTIC COLLECTIVE ENTITY"},
-            "e2": {"text": "forest", "type": "SPATIAL ENTITY"},
+            "e1": {"text": "population", "type": "BIOTIC_COLLECTIVE_ENTITY"},
+            "e2": {"text": "forest", "type": "SPATIAL_ENTITY"},
             "sentence": "The population lives in a forest.",
         }
     ],
@@ -79,9 +79,9 @@ SAMPLE_SEEDS = {
 
 SAMPLE_GUIDELINE = [
     {"title": "Step 1 — Abstract/theoretical", "content": "Scientific concept → CONCEPT"},
-    {"title": "Step 4 — Anthropogenic", "content": "Human system characteristic → ANTHROPOGENIC PROPERTY."},
-    {"title": "Step 5 — Biotic", "content": "Single organism → BIOTIC ENTITY. habitat property → BIOTIC PROPERTY."},
-    {"title": "Step 3 — Spatial", "content": "Place → SPATIAL ENTITY. spatial attribute → SPATIAL PROPERTY."},
+    {"title": "Step 4 — Anthropogenic", "content": "Human system characteristic → ANTHROPOGENIC_PROPERTY."},
+    {"title": "Step 5 — Biotic", "content": "Single organism → BIOTIC_ENTITY. habitat property → BIOTIC_PROPERTY."},
+    {"title": "Step 3 — Spatial", "content": "Place → SPATIAL_ENTITY. spatial attribute → SPATIAL_PROPERTY."},
 ]
 
 
@@ -104,15 +104,15 @@ def initialized_state():
 
 class TestDataclasses:
     def test_entity_annotation_defaults(self):
-        ea = EntityAnnotation(text="species", entity_type="BIOTIC ENTITY")
+        ea = EntityAnnotation(text="species", entity_type="BIOTIC_ENTITY")
         assert ea.text == "species"
-        assert ea.entity_type == "BIOTIC ENTITY"
+        assert ea.entity_type == "BIOTIC_ENTITY"
         assert ea.start is None
         assert ea.confidence is None
 
     def test_entity_annotation_full(self):
         ea = EntityAnnotation(
-            text="forest", entity_type="SPATIAL ENTITY",
+            text="forest", entity_type="SPATIAL_ENTITY",
             start=10, end=16, confidence=0.9, reasoning="place", guideline_step="Step 3"
         )
         assert ea.start == 10
@@ -120,8 +120,8 @@ class TestDataclasses:
         assert ea.confidence == 0.9
 
     def test_relation_annotation(self):
-        e1 = EntityAnnotation(text="bear", entity_type="BIOTIC ENTITY")
-        e2 = EntityAnnotation(text="habitat", entity_type="SPATIAL ENTITY")
+        e1 = EntityAnnotation(text="bear", entity_type="BIOTIC_ENTITY")
+        e2 = EntityAnnotation(text="habitat", entity_type="SPATIAL_ENTITY")
         rel = RelationAnnotation(relation="LOCATED_IN", e1=e1, e2=e2, confidence=0.8)
         assert rel.relation == "LOCATED_IN"
         assert rel.e1.text == "bear"
@@ -137,10 +137,10 @@ class TestDataclasses:
         assert rec.rounds_used == 0
 
     def test_entity_annotation_asdict(self):
-        ea = EntityAnnotation(text="oak", entity_type="BIOTIC ENTITY", confidence=0.95)
+        ea = EntityAnnotation(text="oak", entity_type="BIOTIC_ENTITY", confidence=0.95)
         d = ea.model_dump()
         assert d["text"] == "oak"
-        assert d["entity_type"] == "BIOTIC ENTITY"
+        assert d["entity_type"] == "BIOTIC_ENTITY"
         assert d["confidence"] == 0.95
 
 
@@ -193,13 +193,13 @@ class TestLoadSchema:
 class TestInitToolState:
     def test_builds_type_pair_lookup(self):
         _init_tool_state(SAMPLE_SCHEMA, [], {})
-        assert mod._TYPE_PAIR_TO_RELATIONS[("BIOTIC ENTITY", "BIOTIC PROPERTY")] == ["HAS_PROPERTY"]
-        assert "LOCATED_IN" in mod._TYPE_PAIR_TO_RELATIONS[("BIOTIC ENTITY", "SPATIAL ENTITY")]
+        assert mod._TYPE_PAIR_TO_RELATIONS[("BIOTIC_ENTITY", "BIOTIC_PROPERTY")] == ["HAS_PROPERTY"]
+        assert "LOCATED_IN" in mod._TYPE_PAIR_TO_RELATIONS[("BIOTIC_ENTITY", "SPATIAL_ENTITY")]
 
     def test_infers_entity_types(self):
         _init_tool_state(SAMPLE_SCHEMA, [], {})
-        assert "BIOTIC ENTITY" in mod._ALL_ENTITY_TYPES
-        assert "SPATIAL ENTITY" in mod._ALL_ENTITY_TYPES
+        assert "BIOTIC_ENTITY" in mod._ALL_ENTITY_TYPES
+        assert "SPATIAL_ENTITY" in mod._ALL_ENTITY_TYPES
 
     def test_override_entity_types_list(self):
         custom_types = ["TYPE_A", "TYPE_B"]
@@ -217,13 +217,13 @@ class TestInitToolState:
 
 class TestSchemaLookup:
     def test_forward_relation_found(self, initialized_state):
-        result = json.loads(schema_lookup("BIOTIC ENTITY", "BIOTIC PROPERTY"))
+        result = json.loads(schema_lookup("BIOTIC_ENTITY", "BIOTIC_PROPERTY"))
         assert "HAS_PROPERTY" in result["valid_relations_forward"]
         assert result["e1_known"] is True
         assert result["e2_known"] is True
 
     def test_reverse_relation_found(self, initialized_state):
-        result = json.loads(schema_lookup("BIOTIC PROPERTY", "BIOTIC ENTITY"))
+        result = json.loads(schema_lookup("BIOTIC_PROPERTY", "BIOTIC_ENTITY"))
         assert "HAS_PROPERTY" in result["valid_relations_reverse"]
 
     def test_unknown_types(self, initialized_state):
@@ -237,11 +237,11 @@ class TestSchemaLookup:
         assert "HAS_PROPERTY" in result["valid_relations_forward"]
 
     def test_whitespace_stripped(self, initialized_state):
-        result = json.loads(schema_lookup("  BIOTIC ENTITY  ", "  SPATIAL ENTITY  "))
+        result = json.loads(schema_lookup("  BIOTIC_ENTITY  ", "  SPATIAL_ENTITY  "))
         assert "LOCATED_IN" in result["valid_relations_forward"]
 
     def test_no_relation_between_unrelated_types(self, initialized_state):
-        result = json.loads(schema_lookup("ABIOTIC ENTITY", "BIOTIC PROPERTY"))
+        result = json.loads(schema_lookup("ABIOTIC_ENTITY", "BIOTIC_PROPERTY"))
         assert result["valid_relations_forward"] == []
         assert result["valid_relations_reverse"] == []
 
@@ -321,7 +321,7 @@ class TestConsistencyCheck:
         results = json.loads(consistency_check("species"))
         assert len(results) > 0
         assert results[0]["entity_text"] == "species"
-        assert results[0]["entity_type"] == "BIOTIC ENTITY"
+        assert results[0]["entity_type"] == "BIOTIC_ENTITY"
 
     def test_single_token_match(self, initialized_state):
         results = json.loads(consistency_check("population"))
@@ -332,8 +332,8 @@ class TestConsistencyCheck:
         seeds = {
             "HAS_PROPERTY": [
                 {
-                    "e1": {"text": "food insecurity", "type": "ANTHROPOGENIC PROPERTY"},
-                    "e2": {"text": "dietary quality", "type": "BIOTIC PROPERTY"},
+                    "e1": {"text": "food insecurity", "type": "ANTHROPOGENIC_PROPERTY"},
+                    "e2": {"text": "dietary quality", "type": "BIOTIC_PROPERTY"},
                     "sentence": "Food insecurity affects dietary quality.",
                 }
             ]
@@ -346,8 +346,8 @@ class TestConsistencyCheck:
         seeds = {
             "HAS_PROPERTY": [
                 {
-                    "e1": {"text": "seafood", "type": "BIOTIC ENTITY"},
-                    "e2": {"text": "availability", "type": "ANTHROPOGENIC PROPERTY"},
+                    "e1": {"text": "seafood", "type": "BIOTIC_ENTITY"},
+                    "e2": {"text": "availability", "type": "ANTHROPOGENIC_PROPERTY"},
                     "sentence": "Seafood availability varies.",
                 }
             ]
@@ -360,8 +360,8 @@ class TestConsistencyCheck:
         seeds = {
             "IS_AFFECTING": [
                 {
-                    "e1": {"text": "chronic food insecurity", "type": "ANTHROPOGENIC PROPERTY"},
-                    "e2": {"text": "anxiety", "type": "BIOTIC PROPERTY"},
+                    "e1": {"text": "chronic food insecurity", "type": "ANTHROPOGENIC_PROPERTY"},
+                    "e2": {"text": "anxiety", "type": "BIOTIC_PROPERTY"},
                     "sentence": "Chronic food insecurity is associated with anxiety.",
                 }
             ]
@@ -386,8 +386,8 @@ class TestConsistencyCheck:
         many_seeds = {
             f"REL_{i}": [
                 {
-                    "e1": {"text": "organism", "type": "BIOTIC ENTITY"},
-                    "e2": {"text": "habitat", "type": "SPATIAL ENTITY"},
+                    "e1": {"text": "organism", "type": "BIOTIC_ENTITY"},
+                    "e2": {"text": "habitat", "type": "SPATIAL_ENTITY"},
                     "sentence": f"Sentence {i}.",
                 }
             ]
@@ -406,8 +406,8 @@ class TestListEntityTypes:
 
     def test_contains_known_types(self, initialized_state):
         result = json.loads(list_entity_types())
-        assert "BIOTIC ENTITY" in result
-        assert "SPATIAL ENTITY" in result
+        assert "BIOTIC_ENTITY" in result
+        assert "SPATIAL_ENTITY" in result
 
     def test_empty_when_not_initialized(self):
         # reset_tool_state fixture already cleared state
@@ -465,7 +465,7 @@ class TestCriticIsSatisfied:
     def test_non_empty_missing_annotations(self):
         payload = json.dumps({
             "disagreements": [],
-            "missing_annotations": [{"text": "oak", "entity_type": "BIOTIC ENTITY"}],
+            "missing_annotations": [{"text": "oak", "entity_type": "BIOTIC_ENTITY"}],
         })
         assert _critic_is_satisfied({"content": payload}) is False
 
@@ -523,10 +523,10 @@ class TestTryParseJson:
         text = '''
         {
           "entities": [
-            {"text": "oak", "entity_type": "BIOTIC ENTITY"}
+            {"text": "oak", "entity_type": "BIOTIC_ENTITY"}
           ],
           "relations": [
-            {"relation": "LOCATED_IN", "e1_text": "oak", "e1_type": "BIOTIC ENTITY", "e2_text": "forest", "e2_type": "SPATIAL ENTITY"}
+            {"relation": "LOCATED_IN", "e1_text": "oak", "e1_type": "BIOTIC_ENTITY", "e2_text": "forest", "e2_type": "SPATIAL_ENTITY"}
           ],
           "uncertain_cases": [
             "bad" (this parenthetical is outside the JSON string)
@@ -547,7 +547,7 @@ class TestTryParseJson:
     def test_malformed_uncertain_cases_does_not_parse_as_annotator_output(self):
         text = '''
         {
-          "entities": [{"text": "oak", "entity_type": "BIOTIC ENTITY"}],
+          "entities": [{"text": "oak", "entity_type": "BIOTIC_ENTITY"}],
           "relations": [],
           "uncertain_cases": [
             "characterised" (could be a process nominalization but functions as a verb here),
@@ -561,7 +561,7 @@ class TestTryParseJson:
 
     def test_valid_uncertain_cases_parses_as_annotator_output(self):
         text = json.dumps({
-            "entities": [{"text": "oak", "entity_type": "BIOTIC ENTITY"}],
+            "entities": [{"text": "oak", "entity_type": "BIOTIC_ENTITY"}],
             "relations": [],
             "uncertain_cases": [
                 "characterised (could be a process nominalization)"
@@ -599,7 +599,7 @@ class TestExtractLastJson:
     def test_finds_final_entities(self):
         history = [
             {"content": "some text"},
-            {"content": '{"final_entities": [{"text": "oak", "entity_type": "BIOTIC ENTITY"}]}'},
+            {"content": '{"final_entities": [{"text": "oak", "entity_type": "BIOTIC_ENTITY"}]}'},
         ]
         result = MultiAgentAnnotator._extract_last_json(history)
         assert result is not None
@@ -635,7 +635,7 @@ class TestExtractLastJson:
         history = [
             {"content": '{"final_entities": [{"text": "oak"}]}'},
             {"content": json.dumps({
-                "final_entities": [{"text": "oak", "entity_type": "BIOTIC ENTITY"}],
+                "final_entities": [{"text": "oak", "entity_type": "BIOTIC_ENTITY"}],
                 "final_relations": [],
                 "disagreement_resolutions": [],
                 "flagged_for_human_review": [],
@@ -658,7 +658,7 @@ class TestConstrainAdjudicatorOutput:
     def test_missing_critic_keeps_annotator_output(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
         )
@@ -666,7 +666,7 @@ class TestConstrainAdjudicatorOutput:
             final_entities=[
                 EntityAnnotation(
                     text="food insecurity",
-                    entity_type="ANTHROPOGENIC ENTITY",
+                    entity_type="ANTHROPOGENIC_ENTITY",
                 )
             ],
             final_relations=[],
@@ -677,13 +677,13 @@ class TestConstrainAdjudicatorOutput:
         )
 
         assert result.status == "critic_missing_fallback"
-        assert result.final_entities[0].entity_type == "BIOTIC PROCESS"
+        assert result.final_entities[0].entity_type == "BIOTIC_PROCESS"
         assert result.audit["warnings"]
 
     def test_missing_adjudicator_keeps_annotator_output(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
         )
@@ -691,8 +691,8 @@ class TestConstrainAdjudicatorOutput:
             disagreements=[
                 CriticDisagreement(
                     target="food insecurity",
-                    annotator_label="BIOTIC PROCESS",
-                    proposed_label="ANTHROPOGENIC PROPERTY",
+                    annotator_label="BIOTIC_PROCESS",
+                    proposed_label="ANTHROPOGENIC_PROPERTY",
                 )
             ],
             missing_annotations=[],
@@ -703,13 +703,13 @@ class TestConstrainAdjudicatorOutput:
         )
 
         assert result.status == "adjudicator_parse_failed"
-        assert result.final_entities[0].entity_type == "BIOTIC PROCESS"
+        assert result.final_entities[0].entity_type == "BIOTIC_PROCESS"
         assert result.audit["warnings"]
 
     def test_consensus_entity_label_change_is_rejected(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY")
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY")
             ],
             relations=[],
         )
@@ -718,7 +718,7 @@ class TestConstrainAdjudicatorOutput:
             final_entities=[
                 EntityAnnotation(
                     text="anxiety",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 )
             ],
             final_relations=[],
@@ -728,7 +728,7 @@ class TestConstrainAdjudicatorOutput:
             annotator, critic, adjudicator
         )
 
-        assert result.final_entities[0].entity_type == "BIOTIC PROPERTY"
+        assert result.final_entities[0].entity_type == "BIOTIC_PROPERTY"
         assert any("anxiety" in item for item in result.audit["rejected_changes"])
 
     def test_critic_disagreement_authorizes_entity_label_change(self):
@@ -736,20 +736,20 @@ class TestConstrainAdjudicatorOutput:
             entities=[
                 EntityAnnotation(
                     text="food insecurity",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 ),
                 EntityAnnotation(
                     text="dietary quality",
-                    entity_type="QUALITATIVE PROPERTY",
+                    entity_type="QUALITATIVE_PROPERTY",
                 ),
             ],
             relations=[
                 RelationFlat(
                     relation="HAS_PROPERTY",
                     e1_text="food insecurity",
-                    e1_type="ANTHROPOGENIC PROPERTY",
+                    e1_type="ANTHROPOGENIC_PROPERTY",
                     e2_text="dietary quality",
-                    e2_type="QUALITATIVE PROPERTY",
+                    e2_type="QUALITATIVE_PROPERTY",
                 )
             ],
         )
@@ -757,8 +757,8 @@ class TestConstrainAdjudicatorOutput:
             disagreements=[
                 CriticDisagreement(
                     target="dietary quality",
-                    annotator_label="QUALITATIVE PROPERTY",
-                    proposed_label="ANTHROPOGENIC PROPERTY",
+                    annotator_label="QUALITATIVE_PROPERTY",
+                    proposed_label="ANTHROPOGENIC_PROPERTY",
                 )
             ],
             missing_annotations=[],
@@ -767,20 +767,20 @@ class TestConstrainAdjudicatorOutput:
             final_entities=[
                 EntityAnnotation(
                     text="food insecurity",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 ),
                 EntityAnnotation(
                     text="dietary quality",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 ),
             ],
             final_relations=[
                 RelationFlat(
                     relation="HAS_PROPERTY",
                     e1_text="food insecurity",
-                    e1_type="ANTHROPOGENIC PROPERTY",
+                    e1_type="ANTHROPOGENIC_PROPERTY",
                     e2_text="dietary quality",
-                    e2_type="ANTHROPOGENIC PROPERTY",
+                    e2_type="ANTHROPOGENIC_PROPERTY",
                 )
             ],
         )
@@ -790,8 +790,8 @@ class TestConstrainAdjudicatorOutput:
         )
 
         by_text = {e.text: e for e in result.final_entities}
-        assert by_text["dietary quality"].entity_type == "ANTHROPOGENIC PROPERTY"
-        assert result.final_relations[0].e2_type == "ANTHROPOGENIC PROPERTY"
+        assert by_text["dietary quality"].entity_type == "ANTHROPOGENIC_PROPERTY"
+        assert result.final_relations[0].e2_type == "ANTHROPOGENIC_PROPERTY"
         assert any("dietary quality" in item for item in result.audit["allowed_changes"])
 
     def test_missing_annotation_authorizes_entity_addition(self):
@@ -801,7 +801,7 @@ class TestConstrainAdjudicatorOutput:
             missing_annotations=[
                 CriticMissingAnnotation(
                     text="chronic compromises",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 )
             ],
         )
@@ -809,7 +809,7 @@ class TestConstrainAdjudicatorOutput:
             final_entities=[
                 EntityAnnotation(
                     text="chronic compromises",
-                    entity_type="ANTHROPOGENIC PROPERTY",
+                    entity_type="ANTHROPOGENIC_PROPERTY",
                 )
             ],
             final_relations=[],
@@ -827,7 +827,7 @@ class TestConstrainAdjudicatorOutput:
         critic = CriticOutput(disagreements=[], missing_annotations=[])
         adjudicator = AdjudicatorOutput(
             final_entities=[
-                EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC PROCESS")
+                EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC_PROCESS")
             ],
             final_relations=[],
         )
@@ -842,16 +842,16 @@ class TestConstrainAdjudicatorOutput:
     def test_relation_change_requires_critic_disagreement(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
-                EntityAnnotation(text="accessing food", entity_type="BIOTIC PROCESS"),
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
+                EntityAnnotation(text="accessing food", entity_type="BIOTIC_PROCESS"),
             ],
             relations=[
                 RelationFlat(
                     relation="IS_AFFECTING",
                     e1_text="anxiety",
-                    e1_type="BIOTIC PROPERTY",
+                    e1_type="BIOTIC_PROPERTY",
                     e2_text="accessing food",
-                    e2_type="BIOTIC PROCESS",
+                    e2_type="BIOTIC_PROCESS",
                 )
             ],
         )
@@ -862,9 +862,9 @@ class TestConstrainAdjudicatorOutput:
                 RelationFlat(
                     relation="HAS_PROPERTY",
                     e1_text="anxiety",
-                    e1_type="BIOTIC PROPERTY",
+                    e1_type="BIOTIC_PROPERTY",
                     e2_text="accessing food",
-                    e2_type="BIOTIC PROCESS",
+                    e2_type="BIOTIC_PROCESS",
                 )
             ],
         )
@@ -879,16 +879,16 @@ class TestConstrainAdjudicatorOutput:
     def test_relation_disagreement_authorizes_relation_change(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
-                EntityAnnotation(text="accessing food", entity_type="BIOTIC PROCESS"),
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
+                EntityAnnotation(text="accessing food", entity_type="BIOTIC_PROCESS"),
             ],
             relations=[
                 RelationFlat(
                     relation="IS_AFFECTING",
                     e1_text="anxiety",
-                    e1_type="BIOTIC PROPERTY",
+                    e1_type="BIOTIC_PROPERTY",
                     e2_text="accessing food",
-                    e2_type="BIOTIC PROCESS",
+                    e2_type="BIOTIC_PROCESS",
                 )
             ],
         )
@@ -904,9 +904,9 @@ class TestConstrainAdjudicatorOutput:
                 RelationFlat(
                     relation="HAS_PROPERTY",
                     e1_text="anxiety",
-                    e1_type="BIOTIC PROPERTY",
+                    e1_type="BIOTIC_PROPERTY",
                     e2_text="accessing food",
-                    e2_type="BIOTIC PROCESS",
+                    e2_type="BIOTIC_PROCESS",
                 )
             ],
         )
@@ -920,16 +920,16 @@ class TestConstrainAdjudicatorOutput:
     def test_disputed_relation_omitted_by_adjudicator_is_removed(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC PROPERTY"),
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
+                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC_PROPERTY"),
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
             ],
             relations=[
                 RelationFlat(
                     relation="IS_AFFECTING",
                     e1_text="food insecurity",
-                    e1_type="ANTHROPOGENIC PROPERTY",
+                    e1_type="ANTHROPOGENIC_PROPERTY",
                     e2_text="anxiety",
-                    e2_type="BIOTIC PROPERTY",
+                    e2_type="BIOTIC_PROPERTY",
                 )
             ],
         )
@@ -958,16 +958,16 @@ class TestConstrainAdjudicatorOutput:
     def test_relation_dispute_target_can_omit_relation_name(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC PROPERTY"),
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
+                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC_PROPERTY"),
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
             ],
             relations=[
                 RelationFlat(
                     relation="IS_AFFECTING",
                     e1_text="food insecurity",
-                    e1_type="ANTHROPOGENIC PROPERTY",
+                    e1_type="ANTHROPOGENIC_PROPERTY",
                     e2_text="anxiety",
-                    e2_type="BIOTIC PROPERTY",
+                    e2_type="BIOTIC_PROPERTY",
                 )
             ],
         )
@@ -995,29 +995,29 @@ class TestConstrainAdjudicatorOutput:
 
     def test_transcript_style_disputed_relations_reduce_to_adjudicator_subset(self):
         entities = [
-            EntityAnnotation(text="high-income countries", entity_type="ANTHROPOGENIC ENTITY"),
-            EntityAnnotation(text="high-income", entity_type="ANTHROPOGENIC PROPERTY"),
-            EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC PROPERTY"),
-            EntityAnnotation(text="dietary quality", entity_type="BIOTIC PROPERTY"),
-            EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
-            EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC PROCESS"),
-            EntityAnnotation(text="food", entity_type="BIOTIC ENTITY"),
+            EntityAnnotation(text="high-income countries", entity_type="ANTHROPOGENIC_ENTITY"),
+            EntityAnnotation(text="high-income", entity_type="ANTHROPOGENIC_PROPERTY"),
+            EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC_PROPERTY"),
+            EntityAnnotation(text="dietary quality", entity_type="BIOTIC_PROPERTY"),
+            EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
+            EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC_PROCESS"),
+            EntityAnnotation(text="food", entity_type="BIOTIC_ENTITY"),
         ]
         annotator = AnnotatorOutput(
             entities=entities,
             relations=[
-                RelationFlat(relation="LOCATED_IN", e1_text="food insecurity", e1_type="ANTHROPOGENIC PROPERTY", e2_text="high-income countries", e2_type="ANTHROPOGENIC ENTITY"),
-                RelationFlat(relation="HAS_PROPERTY", e1_text="high-income countries", e1_type="ANTHROPOGENIC ENTITY", e2_text="high-income", e2_type="ANTHROPOGENIC PROPERTY"),
-                RelationFlat(relation="IS_AFFECTING", e1_text="food insecurity", e1_type="ANTHROPOGENIC PROPERTY", e2_text="dietary quality", e2_type="BIOTIC PROPERTY"),
-                RelationFlat(relation="IS_AFFECTING", e1_text="food insecurity", e1_type="ANTHROPOGENIC PROPERTY", e2_text="anxiety", e2_type="BIOTIC PROPERTY"),
-                RelationFlat(relation="IS_AFFECTING", e1_text="accessing food", e1_type="ANTHROPOGENIC PROCESS", e2_text="anxiety", e2_type="BIOTIC PROPERTY"),
-                RelationFlat(relation="LOCATED_IN", e1_text="accessing food", e1_type="ANTHROPOGENIC PROCESS", e2_text="food", e2_type="BIOTIC ENTITY"),
+                RelationFlat(relation="LOCATED_IN", e1_text="food insecurity", e1_type="ANTHROPOGENIC_PROPERTY", e2_text="high-income countries", e2_type="ANTHROPOGENIC_ENTITY"),
+                RelationFlat(relation="HAS_PROPERTY", e1_text="high-income countries", e1_type="ANTHROPOGENIC_ENTITY", e2_text="high-income", e2_type="ANTHROPOGENIC_PROPERTY"),
+                RelationFlat(relation="IS_AFFECTING", e1_text="food insecurity", e1_type="ANTHROPOGENIC_PROPERTY", e2_text="dietary quality", e2_type="BIOTIC_PROPERTY"),
+                RelationFlat(relation="IS_AFFECTING", e1_text="food insecurity", e1_type="ANTHROPOGENIC_PROPERTY", e2_text="anxiety", e2_type="BIOTIC_PROPERTY"),
+                RelationFlat(relation="IS_AFFECTING", e1_text="accessing food", e1_type="ANTHROPOGENIC_PROCESS", e2_text="anxiety", e2_type="BIOTIC_PROPERTY"),
+                RelationFlat(relation="LOCATED_IN", e1_text="accessing food", e1_type="ANTHROPOGENIC_PROCESS", e2_text="food", e2_type="BIOTIC_ENTITY"),
             ],
         )
         critic = CriticOutput(
             disagreements=[
-                CriticDisagreement(target="high-income countries", annotator_label="ANTHROPOGENIC ENTITY", proposed_label="SPATIAL ENTITY"),
-                CriticDisagreement(target="dietary quality", annotator_label="BIOTIC PROPERTY", proposed_label="ANTHROPOGENIC PROPERTY"),
+                CriticDisagreement(target="high-income countries", annotator_label="ANTHROPOGENIC_ENTITY", proposed_label="SPATIAL_ENTITY"),
+                CriticDisagreement(target="dietary quality", annotator_label="BIOTIC_PROPERTY", proposed_label="ANTHROPOGENIC_PROPERTY"),
                 CriticDisagreement(target="food insecurity -> high-income countries", annotator_label="LOCATED_IN", proposed_label="INVALID"),
                 CriticDisagreement(target="food insecurity -> dietary quality", annotator_label="IS_AFFECTING", proposed_label="INVALID"),
                 CriticDisagreement(target="food insecurity -> anxiety", annotator_label="IS_AFFECTING", proposed_label="INVALID"),
@@ -1027,17 +1027,17 @@ class TestConstrainAdjudicatorOutput:
         )
         adjudicator = AdjudicatorOutput(
             final_entities=[
-                EntityAnnotation(text="high-income countries", entity_type="SPATIAL ENTITY"),
-                EntityAnnotation(text="high-income", entity_type="ANTHROPOGENIC PROPERTY"),
-                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC PROPERTY"),
-                EntityAnnotation(text="dietary quality", entity_type="ANTHROPOGENIC PROPERTY"),
-                EntityAnnotation(text="anxiety", entity_type="BIOTIC PROPERTY"),
-                EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC PROCESS"),
-                EntityAnnotation(text="food", entity_type="BIOTIC ENTITY"),
+                EntityAnnotation(text="high-income countries", entity_type="SPATIAL_ENTITY"),
+                EntityAnnotation(text="high-income", entity_type="ANTHROPOGENIC_PROPERTY"),
+                EntityAnnotation(text="food insecurity", entity_type="ANTHROPOGENIC_PROPERTY"),
+                EntityAnnotation(text="dietary quality", entity_type="ANTHROPOGENIC_PROPERTY"),
+                EntityAnnotation(text="anxiety", entity_type="BIOTIC_PROPERTY"),
+                EntityAnnotation(text="accessing food", entity_type="ANTHROPOGENIC_PROCESS"),
+                EntityAnnotation(text="food", entity_type="BIOTIC_ENTITY"),
             ],
             final_relations=[
-                RelationFlat(relation="HAS_PROPERTY", e1_text="high-income countries", e1_type="SPATIAL ENTITY", e2_text="high-income", e2_type="ANTHROPOGENIC PROPERTY"),
-                RelationFlat(relation="IS_AFFECTING", e1_text="accessing food", e1_type="ANTHROPOGENIC PROCESS", e2_text="anxiety", e2_type="BIOTIC PROPERTY"),
+                RelationFlat(relation="HAS_PROPERTY", e1_text="high-income countries", e1_type="SPATIAL_ENTITY", e2_text="high-income", e2_type="ANTHROPOGENIC_PROPERTY"),
+                RelationFlat(relation="IS_AFFECTING", e1_text="accessing food", e1_type="ANTHROPOGENIC_PROCESS", e2_text="anxiety", e2_type="BIOTIC_PROPERTY"),
             ],
         )
 
@@ -1056,10 +1056,10 @@ class TestConstrainAdjudicatorOutput:
         assert sum("removed" in item for item in result.audit["allowed_changes"]) == 4
 
     def test_uncertain_cases_are_flagged_even_when_adjudicator_omits_flags(self):
-        uncertainty = "food insecurity: BIOTIC PROCESS vs BIOTIC PROPERTY"
+        uncertainty = "food insecurity: BIOTIC_PROCESS vs BIOTIC_PROPERTY"
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
             uncertain_cases=[uncertainty],
@@ -1083,7 +1083,7 @@ class TestConstrainAdjudicatorOutput:
     def test_critical_disagreement_without_guideline_reference_is_flagged(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
         )
@@ -1091,8 +1091,8 @@ class TestConstrainAdjudicatorOutput:
             disagreements=[
                 CriticDisagreement(
                     target="food insecurity",
-                    annotator_label="BIOTIC PROCESS",
-                    proposed_label="BIOTIC PROPERTY",
+                    annotator_label="BIOTIC_PROCESS",
+                    proposed_label="BIOTIC_PROPERTY",
                     guideline_reference="n/a",
                     severity="critical",
                 )
@@ -1116,7 +1116,7 @@ class TestConstrainAdjudicatorOutput:
     def test_critical_disagreement_with_guideline_reference_is_not_auto_flagged(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
         )
@@ -1124,8 +1124,8 @@ class TestConstrainAdjudicatorOutput:
             disagreements=[
                 CriticDisagreement(
                     target="food insecurity",
-                    annotator_label="BIOTIC PROCESS",
-                    proposed_label="BIOTIC PROPERTY",
+                    annotator_label="BIOTIC_PROCESS",
+                    proposed_label="BIOTIC_PROPERTY",
                     guideline_reference="Step 5",
                     severity="critical",
                 )
@@ -1147,7 +1147,7 @@ class TestConstrainAdjudicatorOutput:
     def test_human_review_flags_are_deduplicated_with_all_sources(self):
         annotator = AnnotatorOutput(
             entities=[
-                EntityAnnotation(text="food insecurity", entity_type="BIOTIC PROCESS")
+                EntityAnnotation(text="food insecurity", entity_type="BIOTIC_PROCESS")
             ],
             relations=[],
             uncertain_cases=["food insecurity"],
@@ -1212,16 +1212,16 @@ class TestAnalyzeDisagreements:
         assert stats["avg_rounds"] == pytest.approx(2.0)
 
     def test_entity_type_distribution(self):
-        e1 = EntityAnnotation(text="oak", entity_type="BIOTIC ENTITY")
-        e2 = EntityAnnotation(text="forest", entity_type="SPATIAL ENTITY")
+        e1 = EntityAnnotation(text="oak", entity_type="BIOTIC_ENTITY")
+        e2 = EntityAnnotation(text="forest", entity_type="SPATIAL_ENTITY")
         rec = self._make_record("Oak in forest.", entities=[e1, e2])
         stats = analyze_disagreements([rec])
-        assert stats["entity_type_distribution"]["BIOTIC ENTITY"] == 1
-        assert stats["entity_type_distribution"]["SPATIAL ENTITY"] == 1
+        assert stats["entity_type_distribution"]["BIOTIC_ENTITY"] == 1
+        assert stats["entity_type_distribution"]["SPATIAL_ENTITY"] == 1
 
     def test_relation_distribution(self):
-        e1 = EntityAnnotation(text="bear", entity_type="BIOTIC ENTITY")
-        e2 = EntityAnnotation(text="forest", entity_type="SPATIAL ENTITY")
+        e1 = EntityAnnotation(text="bear", entity_type="BIOTIC_ENTITY")
+        e2 = EntityAnnotation(text="forest", entity_type="SPATIAL_ENTITY")
         rel = RelationAnnotation(relation="LOCATED_IN", e1=e1, e2=e2)
         rec = self._make_record("Bear in forest.", relations=[rel])
         stats = analyze_disagreements([rec])
@@ -1261,7 +1261,7 @@ class TestAnalyzeDisagreements:
 class TestAppendJsonl:
     def test_appends_valid_jsonl(self, tmp_path):
         path = tmp_path / "output.jsonl"
-        e = EntityAnnotation(text="oak", entity_type="BIOTIC ENTITY", confidence=0.9)
+        e = EntityAnnotation(text="oak", entity_type="BIOTIC_ENTITY", confidence=0.9)
         rec = DeliberationRecord(sentence="Oak grows here.")
         rec.final_entities = [e]
         rec.agreement_score = 1.0
@@ -1300,7 +1300,7 @@ class TestAppendJsonl:
         rec = DeliberationRecord(sentence="Test.")
         rec.adjudication_status = "constrained"
         rec.adjudication_audit = {
-            "preserved_consensus": ["entity \"oak\": BIOTIC ENTITY"],
+            "preserved_consensus": ["entity \"oak\": BIOTIC_ENTITY"],
             "allowed_changes": [],
             "rejected_changes": [],
             "human_review_flags": [],

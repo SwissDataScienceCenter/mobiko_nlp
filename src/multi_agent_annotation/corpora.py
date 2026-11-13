@@ -36,10 +36,15 @@ CORPORA = {
         # schema, which is relation_schema_new.py (7 relations — the vocabulary
         # the scored runs actually use).
         "schema": _REPO / "src/resources_updated/relation_schema_new.py",
-        # The relation VOCABULARY and its definitions, as opposed to "schema"
-        # above, which is the entity-type-pair matrix. Served only through the
-        # list_relation_types / relation_search tools; never put in a prompt.
+        # The relation names, as opposed to "schema" above, which is the
+        # entity-type-pair matrix. Used only to check and canonicalise emitted
+        # relation labels; the agents read the names in the relation guideline.
         "relation_guide": _REPO / "src/multi_agent_annotation/Relation schema.csv",
+        # The narrative relation guideline (core principles, properties, hard
+        # cases). Unlike the CSV above it IS rendered into every role's prompt,
+        # because relations are produced by the Annotator, which in review mode
+        # sees no narrative guideline otherwise. Added 12 Nov 2026.
+        "relation_guideline": _REPO / "src/multi_agent_annotation/MoBiKo relation annotation guideline.md",
         "seeds": _REPO / "src/resources_updated/manual_seeds_filled.py",
         "prompt_set": "mobiko",
         # Whether the blind-pair vote treats a span containing another as ONE
@@ -68,6 +73,7 @@ CORPORA = {
         # CoNLL-2003 annotates no relations, so there is no vocabulary to serve
         # and the relation tools are not registered.
         "relation_guide": None,
+        "relation_guideline": None,
         # TRUE for CoNLL. Not one of its 3,288 within-annotator span pairs
         # nests — no annotator ever marked a name inside another of their own
         # names — so nesting ACROSS annotators cannot be anything but a
@@ -102,12 +108,15 @@ def resolve(corpus: str, *, schema=None, seeds=None, guideline=None,
     seeds_path = seeds or preset["seeds"]
     guideline_path = guideline or preset["guideline"]
     relation_guide_path = relation_guide or preset["relation_guide"]
+    relation_guideline_path = preset.get("relation_guideline")
     return {
         "schema_path": Path(schema_path).resolve() if schema_path else None,
         "seeds_path": Path(seeds_path).resolve() if seeds_path else None,
         "guideline_path": Path(guideline_path).resolve() if guideline_path else None,
         "relation_guide_path": Path(relation_guide_path).resolve() if relation_guide_path else None,
         "use_relation_guide": bool(relation_guide_path) and not no_relation_guide,
+        "relation_guideline_path": (Path(relation_guideline_path).resolve()
+                                    if relation_guideline_path else None),
         "use_guideline": not no_guideline,
         "use_decision_support": preset["decision_support"] and not no_decision_support,
         "entity_schema_str": preset["entity_schema"],
@@ -131,12 +140,9 @@ def add_corpus_args(parser) -> None:
                         help="run with no decision-support table")
     parser.add_argument("--relation-guide", type=Path, default=None,
                         help="relation guide .csv (Relation, Definition, Example); "
-                             "defaults to the corpus preset. Served through the "
-                             "relation tools only — never rendered into a prompt. "
-                             "To re-run a design on the vocabulary it was run "
-                             "with, pass the version its run_meta names, e.g. "
-                             "'Relation schema v1.csv' for runs before 3 Nov 2026.")
+                             "defaults to the corpus preset. Used only to check and "
+                             "canonicalise the relation labels the agents emit — "
+                             "never shown to the agents.")
     parser.add_argument("--no-relation-guide", action="store_true",
-                        help="run with NO relation vocabulary: the relation tools "
-                             "are not registered and relation labels are not "
-                             "validated. Ablation for whether the guide helps.")
+                        help="do not check emitted relation labels against the "
+                             "relation guide .csv. The prompts are unchanged.")

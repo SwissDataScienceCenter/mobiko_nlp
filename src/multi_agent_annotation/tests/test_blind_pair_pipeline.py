@@ -89,20 +89,20 @@ def make(responses):
     return a
 
 
-AGREE = ann([ent("Centres", "SPATIAL ENTITY"),
-             ent("species richness", "BIOTIC PROPERTY")])
+AGREE = ann([ent("Centres", "SPATIAL_ENTITY"),
+             ent("species richness", "BIOTIC_PROPERTY")])
 DISAGREE = ann([ent("Centres", "CONCEPT"),
-                ent("species richness", "BIOTIC PROPERTY")])
-EXTRA = ann([ent("Centres", "SPATIAL ENTITY"),
-             ent("species richness", "BIOTIC PROPERTY"),
-             ent("areas", "SPATIAL ENTITY")])
+                ent("species richness", "BIOTIC_PROPERTY")])
+EXTRA = ann([ent("Centres", "SPATIAL_ENTITY"),
+             ent("species richness", "BIOTIC_PROPERTY"),
+             ent("areas", "SPATIAL_ENTITY")])
 
 
 # ── the five calls, in order ────────────────────────────────────────────────
 
 def test_makes_exactly_five_calls():
     a = make([AGREE, AGREE, AGREE, AGREE,
-              adj([ent("Centres", "SPATIAL ENTITY")])])
+              adj([ent("Centres", "SPATIAL_ENTITY")])])
     a.annotate_sentence_blind(SENT)
     assert len(a.calls) == 5
 
@@ -164,23 +164,23 @@ def test_blind_and_revised_critic_are_kept_apart():
 
 def test_the_vote_uses_the_blind_triple_not_the_revision():
     """critic_revised has seen A and B. Counting it would let one agent vote
-    twice. Here A and B say SPATIAL ENTITY, critic_blind says CONCEPT, and the
+    twice. Here A and B say SPATIAL_ENTITY, critic_blind says CONCEPT, and the
     revision also says CONCEPT — if the revision were in the vote the type
     would be tied 2-2, and it must not be."""
     a = make([AGREE, AGREE, DISAGREE, DISAGREE, adj([])])
     rec = a.annotate_sentence_blind(SENT)
     centres = next(m for m in rec.blind_pair["majority"]["mentions"]
                    if m["text"] == "Centres")
-    assert centres["entity_type"] == "SPATIAL ENTITY"
+    assert centres["entity_type"] == "SPATIAL_ENTITY"
     assert centres["type_tied"] is False
-    assert centres["types_proposed"] == {"SPATIAL ENTITY": 2, "CONCEPT": 1}
+    assert centres["types_proposed"] == {"SPATIAL_ENTITY": 2, "CONCEPT": 1}
 
 
 def test_both_majority_and_adjudicated_outputs_survive():
     a = make([EXTRA, AGREE, AGREE, AGREE,
-              adj([ent("Centres", "SPATIAL ENTITY"),
-                   ent("species richness", "BIOTIC PROPERTY"),
-                   ent("areas", "SPATIAL ENTITY")])])
+              adj([ent("Centres", "SPATIAL_ENTITY"),
+                   ent("species richness", "BIOTIC_PROPERTY"),
+                   ent("areas", "SPATIAL_ENTITY")])])
     rec = a.annotate_sentence_blind(SENT)
     assert len(rec.final_entities) == 3, "adjudicated output"
     assert len(rec.blind_pair["majority"]["entities"]) == 2, "majority output"
@@ -256,7 +256,7 @@ def test_unresolvable_span_offsets_are_counted_not_dropped_silently():
     """A span whose surface form is not in the sentence is a hallucination and
     the strongest kind of false positive. It cannot be clustered, so it leaves
     the vote — but it must leave a trace."""
-    a = make([ann([ent("peat bog", "ABIOTIC ENTITY")]), AGREE, AGREE, AGREE,
+    a = make([ann([ent("peat bog", "ABIOTIC_ENTITY")]), AGREE, AGREE, AGREE,
               adj([])])
     rec = a.annotate_sentence_blind(SENT)
     assert rec.blind_pair["unresolved_offsets"] == 1

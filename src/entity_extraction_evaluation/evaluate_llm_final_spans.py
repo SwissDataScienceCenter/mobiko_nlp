@@ -11,21 +11,21 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 NONE_LABEL = "__NONE__"
 UNKNOWN_LABEL = "__UNKNOWN__"
 COLLAPSED_ENTITY_LABEL_MAP = {
-    "ABIOTIC COLLECTIVE ENTITY": "ABIOTIC ENTITY",
-    "BIOTIC COLLECTIVE ENTITY": "BIOTIC ENTITY",
+    "ABIOTIC_COLLECTIVE_ENTITY": "ABIOTIC_ENTITY",
+    "BIOTIC_COLLECTIVE_ENTITY": "BIOTIC_ENTITY",
 }
 DEFAULT_CANDIDATE_TYPE_MAP = {
-    "biomes": "ABIOTIC ENTITY",
-    "biota": "BIOTIC ENTITY",
-    "mountains": "BIOTIC ENTITY",
-    "mountainrange": "BIOTIC ENTITY",
-    "geography": "SPATIAL ENTITY",
-    "env_feature": "ABIOTIC PROPERTY",
-    "population": "BIOTIC COLLECTIVE ENTITY",
-    "taxon": "BIOTIC ENTITY",
+    "biomes": "ABIOTIC_ENTITY",
+    "biota": "BIOTIC_ENTITY",
+    "mountains": "BIOTIC_ENTITY",
+    "mountainrange": "BIOTIC_ENTITY",
+    "geography": "SPATIAL_ENTITY",
+    "env_feature": "ABIOTIC_PROPERTY",
+    "population": "BIOTIC_COLLECTIVE_ENTITY",
+    "taxon": "BIOTIC_ENTITY",
     "location": "SPACIAL ENTITY",
-    "habitat": "BIOTIC PROPERTY",
-    "threat": "ANTHROPOGENIC PROCESS",
+    "habitat": "BIOTIC_PROPERTY",
+    "threat": "ANTHROPOGENIC_PROCESS",
 }
 TOP_LEVEL_LABEL_PREFIXES = (
     "ABIOTIC",
@@ -1172,7 +1172,7 @@ def main() -> None:
         "--candidate-type-map-json",
         help=(
             "Optional JSON file mapping candidate source labels to evaluation labels, "
-            "e.g. {'TAXON':'BIOTIC ENTITY'}."
+            "e.g. {'TAXON':'BIOTIC_ENTITY'}."
         ),
     )
     ap.add_argument("--output-json", help="Path for structured JSON evaluation report")
@@ -1201,7 +1201,7 @@ def main() -> None:
         action="store_true",
         help=(
             "Treat labels with the same top-level family as equivalent, such as "
-            "BIOTIC ENTITY/PROPERTY/PROCESS -> BIOTIC."
+            "BIOTIC_ENTITY/PROPERTY/PROCESS -> BIOTIC."
         ),
     )
     ap.add_argument(

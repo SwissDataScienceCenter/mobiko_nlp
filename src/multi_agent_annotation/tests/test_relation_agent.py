@@ -54,8 +54,8 @@ def _rel(lab, a, b, level=0, e1_kind="entity", e2_kind="entity"):
             "e2": {"start_char": b[0], "end_char": b[1], "type": b[2], "text": b[3]}}
 
 
-BIRDS = (0, 5, "BIOTIC ENTITY", "birds")
-FORESTS = (13, 20, "SPATIAL ENTITY", "forests")
+BIRDS = (0, 5, "BIOTIC_ENTITY", "birds")
+FORESTS = (13, 20, "SPATIAL_ENTITY", "forests")
 
 
 def test_agent_jsonl_is_read_into_the_native_shape(tmp_path):
@@ -133,7 +133,7 @@ def test_offsetless_and_relation_typed_gold_spans_do_not_count_as_entities(tmp_p
     gold = _gold([BIRDS], [])
     key = next(iter(gold))
     gold[key]["spans"] += [
-        {"start_char": None, "end_char": None, "type": "BIOTIC ENTITY", "text": ""},
+        {"start_char": None, "end_char": None, "type": "BIOTIC_ENTITY", "text": ""},
         {"start_char": 13, "end_char": 20, "type": "RELATION: LOCATED_IN", "text": "forests"},
     ]
     r = RA.score(RA.load_agent(p), gold, "raw", "boundary")

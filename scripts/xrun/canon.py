@@ -3,7 +3,7 @@
 
 Canonicaliser (the fix recommended in section 10b, applied to final_entities
 entity_type only — nothing else is touched):
-    re.sub(r"\\s+", " ", t.replace("_", " ")).strip().upper()
+    re.sub(r"[\\s_]+", "_", t).strip("_").upper()
 """
 import json
 import re
@@ -29,7 +29,7 @@ RUNS = {
 
 
 def canon(t):
-    return re.sub(r"\s+", " ", (t or "").replace("_", " ")).strip().upper()
+    return re.sub(r"[\s_]+", "_", (t or "")).strip("_").upper()
 
 
 paths = {}

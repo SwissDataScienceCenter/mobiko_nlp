@@ -67,6 +67,22 @@ MODEL_ENDPOINTS = {
         "api_key_env": "SWISSAI_API_KEY",
         "model": "meta-llama/Llama-3.3-70B-Instruct",
     },
+    # The SwissAI gateway now wants namespaced ids (<namespace>/<org>/<model>);
+    # the three un-namespaced entries above return 404 as of 2026-11-10 and are
+    # left as they are so archived runs stay readable. These two were listed
+    # by /v1/models on 2026-11-10. The RCP-AIaaS namespace reaches the RCP
+    # models through this gateway, without the EPFL VPN.
+    "swissai-qwen3.8-27B": {
+        "base_url": "https://api.swissai.svc.cscs.ch/v1",
+        "api_key_env": "SWISSAI_API_KEY",
+        "model": "CSCS-Inference/Qwen/Qwen3.8-27B-FP8",
+    },
+    "swissai-rcp-deepseek-4.1": {
+        "base_url": "https://api.swissai.svc.cscs.ch/v1",
+        "api_key_env": "SWISSAI_API_KEY",
+        "model": "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "reasoning": True,
+    },
     # ─────────────────────────────────────────────────────────────────────
     # RCP (inference.rcp.epfl.ch)
     #

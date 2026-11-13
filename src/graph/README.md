@@ -160,7 +160,7 @@ relation itself, since a result reported as not significant is annotated
 `Negation` and becomes a `NOT_…` edge. The values stay in the evidence
 sentences. `--no-measurements` restores values as ordinary nodes.
 
-**Qualities are shared nodes.** A QUALITATIVE PROPERTY mention ("high",
+**Qualities are shared nodes.** A QUALITATIVE_PROPERTY mention ("high",
 "significant", "relatively constant") has no per-paper node: relations point
 straight at the shared concept, which is labelled `:Quality`. Each edge keeps
 its papers and sentences, so clicking it shows where the triplet appeared.
@@ -208,7 +208,7 @@ For RAG the sentence id is the join: a Cypher result gives edge
 id that `evidence` and `mention` lead back into the graph.
 
 Unchanged from linking (`UNIFICATION_RULES.md`): entity identity is label plus
-concept, so `habitat` as ABIOTIC ENTITY and as BIOTIC ENTITY are two concepts
+concept, so `habitat` as ABIOTIC_ENTITY and as BIOTIC_ENTITY are two concepts
 linked to one ENVO term. An ambiguous mention (`the lake`) keeps its triplet
 without a shared identity. A relation on a coordination ("eastern and western
 slopes") is applied to each part (`distributed: true`). Every node has a `graph`
@@ -261,6 +261,33 @@ MATCH (e:Entity)-[:EXACT_MATCH]->(t:OntologyTerm)
 WITH t, collect(e.name + ' [' + e.entity_type + ']') AS ents WHERE size(ents) > 1
 RETURN t.curie, t.name, ents ORDER BY size(ents) DESC
 ```
+
+## Ask the graph (graph RAG, first version, 10 Nov 2026)
+
+`src/graph/rag.py` answers a question from a built graph and cites the triplets
+and papers. It reads `nodes.jsonl`, `edges.jsonl` and `sentences.sqlite`, so it
+needs no Neo4j.
+
+```bash
+make kg-ask KG_NAME=second_iteration Q="How does species richness change with elevation on Mount Kenya?"
+python -m src.graph.rag --kg output/kg/second_iteration --retrieve-only "..."   # no LLM
+python -m src.graph.rag ... --year-from 2020 --section Results --paper PMC11004549 --hops 2 --json out.json
+```
+
+Retrieval has no model in it: question n-grams are matched to concept, ontology
+term, place and unresolved names (longest match wins, weighted by word rarity);
+a concept stands for its per-paper instances, an ontology term for its concepts
+and the GMBA ranges `WITHIN` it; an FTS5 keyword search adds the edges stated
+in matching sentences. Semantic edges at those nodes are ranked and the top `k`
+go to the model, numbered `[T1]…`, each with its sentences, paper, year and
+section. The model must cite `[T#]`; the answer ends with the papers (and DOIs)
+behind the cited triplets. `NOT_…` relations are shown as denials.
+Default model `swissai-qwen3.8-27B` (SwissAI gateway, no VPN; key
+`SWISSAI_API_KEY`); any `MODEL_ENDPOINTS` key works with `--model` / `MODEL=`.
+
+Known limits of v1: no synonyms beyond ontology labels and surface forms
+("lichens" finds nothing unless a concept is named so); no LLM query
+rewriting; one hop by default; no evaluation set yet.
 
 ## Not done here
 

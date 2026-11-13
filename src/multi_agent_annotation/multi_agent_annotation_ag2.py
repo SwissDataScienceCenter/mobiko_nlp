@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import inspect
 import json
 import logging
 import math
@@ -1152,15 +1153,10 @@ def load_relation_guide(path: Path) -> List[Dict[str, str]]:
     Parse the relation guide ("Relation schema.csv") — one row per relation,
     columns Relation, Definition, Example.
 
-    This is the relation-side counterpart of the entity guideline: the closed
-    vocabulary of relation names TOGETHER with what each one means. It is served
-    only through the list_relation_types and relation_search tools, never pasted
-    into a system prompt, so an agent has to look a relation up before using it.
-
-    Each row becomes a searchable section whose title is the relation name, so an
-    exact-name lookup and a semantic search over the definitions share one index.
-    Falls back to an empty list if the file is missing or unreadable, which
-    disables both tools rather than half-registering them.
+    The names are used only to check and canonicalise the relation labels the
+    agents emit; the agents read names and definitions in the relation
+    guideline .md. Falls back to an empty list if the file is missing or
+    unreadable, which turns that check off.
     """
     try:
         if path.suffix.lower() != ".csv":
@@ -1294,12 +1290,9 @@ _GUIDELINE_EMBEDDING_MODEL = None
 _GUIDELINE_EMBEDDING_MODEL_LOADED_NAME: Optional[str] = None
 _GUIDELINE_EMBEDDING_ERROR: Optional[str] = None
 
-# Relation guide: the closed relation vocabulary plus definitions, reachable
-# only through tools. Embeddings are cached and invalidated by content hash,
-# exactly like the guideline sections.
+# Relation guide ("Relation schema.csv"): the relation names, used only to
+# check and canonicalise emitted relation labels.
 _RELATION_GUIDE: List[Dict[str, str]] = []
-_RELATION_GUIDE_EMBEDDINGS: Optional[List[List[float]]] = None
-_RELATION_GUIDE_HASH: Optional[str] = None
 
 _GUIDELINE_SEARCH_NO_MATCH_SUGGESTION = "This concept may not be covered in the guideline"
 _GUIDELINE_EMBEDDING_MIN_SCORE = 0.25
@@ -1416,7 +1409,7 @@ def _init_tool_state(schema, guideline_sections, seed_examples,
     global _GUIDELINE_SECTIONS, _SEED_EXAMPLES, _PRECEDENT_STORE
     global _GUIDELINE_SEARCH_BACKEND, _GUIDELINE_SEARCH_EMBEDDING_MODEL_NAME
     global _GUIDELINE_SECTION_EMBEDDINGS, _GUIDELINE_SECTIONS_HASH, _GUIDELINE_EMBEDDING_ERROR
-    global _RELATION_GUIDE, _RELATION_GUIDE_EMBEDDINGS, _RELATION_GUIDE_HASH
+    global _RELATION_GUIDE
 
     _PRECEDENT_STORE = precedent_store
 
@@ -1457,14 +1450,8 @@ def _init_tool_state(schema, guideline_sections, seed_examples,
     # Relation guide. _ALL_RELATION_TYPES is the closed vocabulary the emit-time
     # canonicaliser validates against, so it is rebuilt here and nowhere else.
     _RELATION_GUIDE = list(relation_guide or [])
-    new_relation_hash = _guideline_sections_hash(_RELATION_GUIDE)
-    if new_relation_hash != _RELATION_GUIDE_HASH:
-        _RELATION_GUIDE_EMBEDDINGS = None
-        _RELATION_GUIDE_HASH = new_relation_hash
     _ALL_RELATION_TYPES.clear()
     _ALL_RELATION_TYPES.update(sec["title"] for sec in _RELATION_GUIDE)
-    if _RELATION_GUIDE and _GUIDELINE_SEARCH_BACKEND == "embedding":
-        _ensure_relation_guide_embeddings()
 
     _TYPE_PAIR_TO_RELATIONS.clear()
     _ALL_ENTITY_TYPES.clear()
@@ -1481,12 +1468,12 @@ def _init_tool_state(schema, guideline_sections, seed_examples,
 
 
 def schema_lookup(
-    e1_type: Annotated[str, "First entity type, e.g. 'BIOTIC ENTITY'"],
-    e2_type: Annotated[str, "Second entity type, e.g. 'BIOTIC PROPERTY'"],
+    e1_type: Annotated[str, "First entity type, e.g. 'BIOTIC_ENTITY'"],
+    e2_type: Annotated[str, "Second entity type, e.g. 'BIOTIC_PROPERTY'"],
 ) -> str:
     """Check which relations are valid between two entity types in the MoBiKo schema."""
-    e1 = e1_type.strip().upper()
-    e2 = e2_type.strip().upper()
+    e1 = re.sub(r"[\s_]+", "_", e1_type.strip().upper())
+    e2 = re.sub(r"[\s_]+", "_", e2_type.strip().upper())
     fwd = _TYPE_PAIR_TO_RELATIONS.get((e1, e2), [])
     rev = _TYPE_PAIR_TO_RELATIONS.get((e2, e1), [])
     return json.dumps({
@@ -1516,111 +1503,6 @@ def guideline_search(
 
     results = _guideline_search_lexical(query)
     return _format_guideline_search_response(query, "lexical", results)
-
-
-def list_relation_types() -> str:
-    """List every relation name in the MoBiKo relation guide. Call this before annotating relations."""
-    return json.dumps(sorted(_ALL_RELATION_TYPES))
-
-
-def relation_search(
-    query: Annotated[str, "A relation name (e.g. 'CAUSES'), or a description of the link between two entities (e.g. 'one thing makes another possible')"],
-) -> str:
-    """Look up what a relation means, or find the relation that fits a described link."""
-    exact = canonicalize_relation_type(query, record_off_schema=False)
-    for sec in _RELATION_GUIDE:
-        if sec["title"] == exact:
-            return json.dumps({
-                "status": "matched",
-                "backend": "exact_name",
-                "query": query,
-                "results": [sec],
-            }, ensure_ascii=False)
-
-    results: List[Dict[str, Any]] = []
-    backend = "lexical"
-    if _GUIDELINE_SEARCH_BACKEND == "embedding":
-        try:
-            embedded = _relation_search_embedding(query)
-        except Exception as exc:
-            logger.warning("Embedding relation_search failed; falling back to lexical: %s", exc)
-            embedded = None
-        if embedded is not None:
-            # A ranked-but-empty result means nothing was similar enough. Do NOT
-            # fall through to lexical there: token overlap against one-sentence
-            # definitions answers "X is found inside Y" with GREATER_THAN, and a
-            # confidently wrong relation is worse than none. Lexical is only the
-            # substitute for embeddings being unavailable.
-            return _format_relation_search_response(query, "embedding", embedded)
-    if not results:
-        results = _relation_search_lexical(query)
-
-    return _format_relation_search_response(query, backend, results)
-
-
-def _format_relation_search_response(query: str, backend: str,
-                                     results: List[Dict[str, Any]]) -> str:
-    payload: Dict[str, Any] = {
-        "status": "matched" if results else "no_match",
-        "backend": backend,
-        "query": query,
-        "results": results,
-    }
-    if not results:
-        # A miss is where an invented label would otherwise be born, so answer it
-        # with the closed vocabulary rather than with nothing.
-        payload["suggestion"] = (
-            "No relation matched. The relation guide is a CLOSED vocabulary — do "
-            "not invent a name. Choose the closest relation from valid_relations "
-            "below, or do not annotate this pair.")
-        payload["valid_relations"] = sorted(_ALL_RELATION_TYPES)
-    return json.dumps(payload, ensure_ascii=False)
-
-
-def _relation_search_lexical(query: str) -> List[Dict[str, Any]]:
-    tokens = set(re.findall(r"\w+", query.lower()))
-    scored = []
-    for sec in _RELATION_GUIDE:
-        title_tokens = set(re.findall(r"\w+", sec["title"].lower()))
-        content_tokens = set(re.findall(r"\w+", sec["content"].lower()))
-        score = len(tokens & title_tokens) * 3 + len(tokens & content_tokens)
-        if score > 0:
-            scored.append((score, sec))
-    scored.sort(key=lambda x: -x[0])
-    return [s[1] for s in scored[:3]]
-
-
-def _relation_search_embedding(query: str) -> Optional[List[Dict[str, Any]]]:
-    section_embeddings = _ensure_relation_guide_embeddings()
-    if not section_embeddings:
-        return None
-    query_embedding = _embed_guideline_texts([query])[0]
-    scored = []
-    for sec, sec_embedding in zip(_RELATION_GUIDE, section_embeddings):
-        score = _cosine_similarity(query_embedding, sec_embedding)
-        if score >= _RELATION_EMBEDDING_MIN_SCORE:
-            scored.append((score, sec))
-    scored.sort(key=lambda x: -x[0])
-    return [s[1] for s in scored[:3]]
-
-
-def _ensure_relation_guide_embeddings() -> Optional[List[List[float]]]:
-    """Embed the relation definitions once, reusing the guideline's model."""
-    global _RELATION_GUIDE_EMBEDDINGS
-    if _RELATION_GUIDE_EMBEDDINGS is not None:
-        return _RELATION_GUIDE_EMBEDDINGS
-    if not _RELATION_GUIDE:
-        _RELATION_GUIDE_EMBEDDINGS = []
-        return _RELATION_GUIDE_EMBEDDINGS
-    if _GUIDELINE_EMBEDDING_ERROR:
-        return None
-    try:
-        texts = [f"{sec['title']}\n{sec['content']}" for sec in _RELATION_GUIDE]
-        _RELATION_GUIDE_EMBEDDINGS = _embed_guideline_texts(texts)
-        return _RELATION_GUIDE_EMBEDDINGS
-    except Exception as exc:
-        logger.warning("Could not initialize relation guide embeddings: %s", exc)
-        return None
 
 
 def _format_guideline_search_response(
@@ -1839,12 +1721,6 @@ def lookup_precedent(
 ANNOTATOR_TOOL_FUNCTIONS = [
     (schema_lookup, "Check which relations are valid between two entity types."),
     (guideline_search, "Search the labelling guideline for relevant rules."),
-    # The relation vocabulary is deliberately absent from the system prompts, so
-    # these two are the ONLY way an agent can learn which relations exist and
-    # what they mean. Registered before lookup_precedent so they read as the
-    # primary relation references.
-    (list_relation_types, "List every valid relation name. Call before annotating relations."),
-    (relation_search, "Look up what a relation means, or find the relation fitting a described link."),
     (lookup_precedent, "Look up how a span was annotated and adjudicated in earlier sentences."),
 ]
 
@@ -1852,8 +1728,6 @@ ANNOTATOR_TOOL_FUNCTIONS = [
 CRITIC_TOOL_FUNCTIONS = [
     (schema_lookup, "Check which relations are valid between two entity types."),
     (guideline_search, "Search the labelling guideline for relevant rules."),
-    (list_relation_types, "List every valid relation name. Call before judging relations."),
-    (relation_search, "Look up what a relation means, or find the relation fitting a described link."),
     (lookup_precedent, "Look up how a span was adjudicated in earlier sentences this batch."),
 ]
 
@@ -2070,9 +1944,26 @@ def _make_structured_termination_check(
 _THIS_DIR = Path(__file__).resolve().parent
 _DEFAULT_DECISION_SUPPORT = _THIS_DIR / "Decision_support.csv"
 _DEFAULT_GUIDELINE = _THIS_DIR / "MoBiKo_label_guidance_v4.md"
-# The relation vocabulary and its definitions. Reached only through the
-# list_relation_types and relation_search tools — never rendered into a prompt.
+# The relation names, used to check and canonicalise the relation labels the
+# agents emit. Not shown to the agents: the relation guideline below lists them.
 _DEFAULT_RELATION_GUIDE = _THIS_DIR / "Relation schema.csv"
+# The narrative relation guideline. Unlike the CSV it IS rendered into the
+# prompts of every role (see MultiAgentAnnotator.__init__).
+_DEFAULT_RELATION_GUIDELINE = _THIS_DIR / "MoBiKo relation annotation guideline.md"
+
+# Markdown escapes Google Docs exports put before _ [ ] + = * (HAS\_VALUE).
+# Left in, the agents would read relation names that do not exist.
+_MD_ESCAPE_RE = re.compile(r"\\([_\[\]+=*#>|-])")
+
+
+def load_relation_guideline(path: Path) -> List[Dict[str, str]]:
+    """The narrative relation guideline as sections, markdown escapes removed."""
+    sections = load_guideline_from_md(path)
+    for sec in sections:
+        sec["title"] = _MD_ESCAPE_RE.sub(r"\1", sec["title"]).strip("* ")
+        sec["content"] = _MD_ESCAPE_RE.sub(r"\1", sec["content"])
+        sec["source"] = "relation_guideline"
+    return [sec for sec in sections if sec["title"].strip() or sec["content"].strip()]
 
 
 # ─────────────────────────────────────────────────────────────
@@ -2417,9 +2308,17 @@ class PrecedentStore:
             return store
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            store.entity_entries   = [PrecedentEntry(**e)    for e in data.get("entity_entries",   [])]
-            store.relation_entries = [RelationPrecedent(**r) for r in data.get("relation_entries", [])]
-            store.provisional      = [PrecedentEntry(**e)    for e in data.get("provisional",      [])]
+            # Stores written before 2026-11-13 spell entity types with spaces;
+            # canonicalise so they compare equal to today's underscore labels.
+            def _ent(e):
+                return {**e, "entity_type": canonicalize_entity_type(e.get("entity_type"))}
+
+            def _rel(r):
+                return {**r, "e1_type": canonicalize_entity_type(r.get("e1_type")),
+                        "e2_type": canonicalize_entity_type(r.get("e2_type"))}
+            store.entity_entries   = [PrecedentEntry(**_ent(e))    for e in data.get("entity_entries",   [])]
+            store.relation_entries = [RelationPrecedent(**_rel(r)) for r in data.get("relation_entries", [])]
+            store.provisional      = [PrecedentEntry(**_ent(e))    for e in data.get("provisional",      [])]
             logger.info(
                 "Precedent store loaded from %s — %d authoritative, %d provisional, %d relations.",
                 path, len(store.entity_entries), len(store.provisional), len(store.relation_entries),
@@ -2781,6 +2680,10 @@ class MultiAgentAnnotator:
         guideline_path: Optional[Path] = None,
         relation_guide_path: Optional[Path] = None,
         use_relation_guide: bool = True,
+        # The narrative relation guideline, pasted into every role's prompt.
+        # Default ON (MoBiKo prompt set, not cold-start); False reproduces the
+        # runs from before 12 Nov 2026, which had no such document.
+        relation_guideline_path: Optional[Path] = None,
         use_guideline: bool = True,
         use_decision_support: bool = True,
         prompt_set: str = "mobiko",
@@ -2797,10 +2700,9 @@ class MultiAgentAnnotator:
         request_timeout: int = 600,
         strict_critic: bool = False,
         guideline_search_mandatory: bool = True,
-        relation_search_mandatory: bool = False,
-        # CoNLL only. MoBiKo's relation vocabulary reaches the agents as a name
-        # list plus the relation_search tool, never as a pasted schema — its
-        # prompt module has no parameter for it. CoNLL annotates no relations by
+        # CoNLL only. MoBiKo's relation vocabulary reaches the agents through
+        # the relation guideline, never as a pasted schema — its prompt module
+        # has no parameter for it. CoNLL annotates no relations by
         # default, but can be handed one explicitly via --schema, and its prompts
         # still render it, so the flag stays meaningful there.
         include_relation_schema: bool = False,
@@ -2818,6 +2720,14 @@ class MultiAgentAnnotator:
         # arguments by it, so two same-text mentions (one implied "elevation"
         # per site, decided 3 Nov 2026) stay two. Off renders the frozen prompts.
         entity_ids: bool = True,
+        # MoBiKo only. A verb is never an entity; a change with no driver becomes
+        # HAS_PROCESS + the process noun (decided 12 Nov 2026). Off renders the
+        # frozen prompts.
+        no_verb_entities: bool = True,
+        # MoBiKo only. A pronoun whose antecedent is in an earlier sentence is a
+        # span carrying its sentence's relations, typed as the antecedent; the
+        # graph moves them onto the antecedent (decided 12 Nov 2026).
+        pronoun_anchors: bool = True,
         tool_choice: Optional[str] = None,
         annotator_temperature: Optional[float] = None,
         critic_temperature: Optional[float] = None,
@@ -2973,7 +2883,18 @@ class MultiAgentAnnotator:
             logger.info("Relation guide disabled.")
         self.relation_guide_path = (relation_guide_path or _DEFAULT_RELATION_GUIDE) \
             if use_relation_guide else None
-        self.relation_search_mandatory = relation_search_mandatory
+
+        # Relation guideline → appended to the in-prompt guideline of EVERY role
+        # below, cold-start included: it is the only source of relation names.
+        # Always on for MoBiKo (a missing file is an error); not on CoNLL.
+        relation_guideline_sections: List[Dict[str, str]] = []
+        self.relation_guideline_path = None
+        if prompt_set != "conll":
+            rgl_path = Path(relation_guideline_path or _DEFAULT_RELATION_GUIDELINE)
+            if not rgl_path.exists():
+                raise FileNotFoundError(f"Relation guideline not found: {rgl_path}")
+            relation_guideline_sections = load_relation_guideline(rgl_path)
+            self.relation_guideline_path = rgl_path
 
         # ── Precedent store (persistent memory across batches) ──
         if use_precedent_memory:
@@ -2986,7 +2907,10 @@ class MultiAgentAnnotator:
             self.precedent_store = None
             logger.info("Precedent memory disabled.")
 
-        _init_tool_state(relation_schema, all_sections, seeds,
+        # No guideline_search on MoBiKo, so nothing to index (and no
+        # embedding model to load).
+        _init_tool_state(relation_schema,
+                         all_sections if prompt_set == "conll" else [], seeds,
                          entity_types_list=entity_types_list or _FALLBACK_ENTITY_TYPES,
                          guideline_search_backend=guideline_search_backend,
                          guideline_search_embedding_model=guideline_search_embedding_model,
@@ -2999,21 +2923,30 @@ class MultiAgentAnnotator:
             f"relation guide: {len(relation_guide)} relations"
         )
 
-        # REVIEW MODE: the two roles get DIFFERENT in-prompt references so they
-        # bring distinct perspectives — the Annotator the decision table, the
-        # Critic/Adjudicator the narrative guideline. Neither is blinded to the
-        # other document: guideline_search indexes both combined.
+        # MoBiKo: every role, in both modes, gets the decision table AND the
+        # narrative entity guideline in full, and there is no guideline_search
+        # tool (removed 2026-11-13). The corpus is small enough to paste, and a
+        # search tool that some models called hundreds of times per run and
+        # others never left the information each model had uncontrolled.
         #
-        # BLIND-PAIR MODE: every agent gets BOTH documents and guideline_search
-        # is off. The whole corpus is 18KB (~4.5k tokens), so retrieval over it
-        # answers a context-limit problem that does not exist — and compliance
-        # with the search instruction varied by model (490-690 calls per run on
-        # DeepSeek and Kimi, 0-2 on Qwen and GPT-OSS), which meant the compliant
-        # models effectively had both documents and the others had one. That is
-        # an uncontrolled information asymmetry reported as a model comparison.
-        # Here the agents must differ by SAMPLING ALONE, so the information they
-        # hold is identical and complete.
-        if deliberation_mode == "blind_pair":
+        # CoNLL keeps its old set-up: in review mode the Annotator gets the
+        # decision table, the Critic/Adjudicator the narrative guideline, and
+        # guideline_search indexes both; blind-pair pastes both.
+        _gs_on = prompt_set == "conll" and guideline_search_enabled
+        if prompt_set != "conll":
+            # Each document under its own heading, so an agent can tell the
+            # decision table, the entity guideline and the relation guideline
+            # apart (the prompts carry no heading of their own over them).
+            _entity_heading = ("## ENTITY ANNOTATION GUIDELINE (cold-start scaffold)"
+                               if cold_start else "## ENTITY ANNOTATION GUIDELINE")
+            _blocks = [(heading, secs) for heading, secs in (
+                ("## ENTITY DECISION TABLE", decision_support_sections),
+                (_entity_heading, guidance_sections),
+                ("## RELATION ANNOTATION GUIDELINE", relation_guideline_sections),
+            ) if secs]
+            annotator_guideline = critic_guideline = "\n\n".join(
+                f"{heading}\n\n{_build_guideline_summary(secs)}" for heading, secs in _blocks)
+        elif deliberation_mode == "blind_pair":
             _both = _build_guideline_summary(
                 decision_support_sections + guidance_sections)
             annotator_guideline = critic_guideline = _both
@@ -3050,7 +2983,8 @@ class MultiAgentAnnotator:
         )
         logger.info(
             "guideline_search: %s",
-            "mandatory" if guideline_search_mandatory else "optional",
+            ("mandatory" if guideline_search_mandatory else "optional") if _gs_on
+            else "off (guidelines pasted in full)",
         )
         logger.info(
             "tool_choice: %s",
@@ -3149,26 +3083,18 @@ class MultiAgentAnnotator:
             _rel_prompt_kwargs = {"include_relation_schema": include_relation_schema}
         else:
             _rel_prompt_kwargs = {
-                "relation_search_mandatory": (relation_search_mandatory
-                                              and bool(relation_guide)),
-                "relation_types": [sec["title"] for sec in relation_guide],
                 "relation_properties": relation_properties,
                 "split_counts": split_counts,
                 "entity_ids": entity_ids,
+                "no_verb_entities": no_verb_entities,
+                "pronoun_anchors": pronoun_anchors,
             }
 
-        # guideline_search_enabled=False drops the tool from the prompt. Only the
-        # MoBiKo non-cold-start prompts take the parameter — the CoNLL siblings
-        # and all three *_coldstart variants have their own signatures and would
-        # raise on it — so it is passed where it is understood rather than
-        # unioned onto everything.
-        _gs_kwargs = ({"guideline_search_enabled": guideline_search_enabled}
-                      if (prompt_set != "conll" and not cold_start) else {})
-        if cold_start and not guideline_search_enabled:
-            logger.warning(
-                "guideline_search_enabled=False is ignored under cold_start: the "
-                "cold-start prompts have no such parameter and still describe "
-                "the tool.")
+        # guideline_search settings go only to the CoNLL prompts, and only to
+        # the functions that declare them (see _accepted below).
+        _gs_kwargs = ({"guideline_search_enabled": guideline_search_enabled,
+                       "guideline_search_mandatory": guideline_search_mandatory}
+                      if prompt_set == "conll" else {})
 
         # In blind_pair mode the Critic is a third independent ANNOTATOR, so it
         # takes the annotator prompt — which has no `precedent_memory` parameter
@@ -3176,11 +3102,20 @@ class MultiAgentAnnotator:
         # parse ANNOTATOR output, or the turn never ends: the agent emits
         # {entities, relations, ...} and a check looking for {disagreements, ...}
         # would not recognise it as finished.
+        # Not every prompt function declares the guideline_search settings;
+        # passing one it does not declare raises TypeError, so each function
+        # gets only the ones it declares.
+        def _accepted(fn, kw):
+            params = inspect.signature(fn).parameters
+            return {k: v for k, v in kw.items() if k in params}
+
         if deliberation_mode == "blind_pair":
-            _critic_prompt_kwargs = dict(_rel_prompt_kwargs, **_gs_kwargs)
+            _critic_prompt_kwargs = dict(_rel_prompt_kwargs,
+                                         **_accepted(_critic_prompt_fn, _gs_kwargs))
             critic_is_done = annotator_is_done
         else:
-            _critic_prompt_kwargs = dict(_rel_prompt_kwargs, **_gs_kwargs,
+            _critic_prompt_kwargs = dict(_rel_prompt_kwargs,
+                                         **_accepted(_critic_prompt_fn, _gs_kwargs),
                                          precedent_memory=use_precedent_memory)
 
         # ── Create agents ────────────────────────────────────
@@ -3188,8 +3123,7 @@ class MultiAgentAnnotator:
             name="Annotator",
             system_message=_annotator_prompt_fn(
                 annotator_guideline, entity_schema_str, relation_schema,
-                guideline_search_mandatory=guideline_search_mandatory,
-                **_rel_prompt_kwargs, **_gs_kwargs),
+                **_rel_prompt_kwargs, **_accepted(_annotator_prompt_fn, _gs_kwargs)),
             llm_config=annotator_llm,
             human_input_mode="NEVER",
             is_termination_msg=annotator_is_done,
@@ -3199,7 +3133,6 @@ class MultiAgentAnnotator:
             name="Critic",
             system_message=_critic_prompt_fn(
                 critic_guideline, entity_schema_str, relation_schema,
-                guideline_search_mandatory=guideline_search_mandatory,
                 **_critic_prompt_kwargs),
             llm_config=critic_llm,
             human_input_mode="NEVER",
@@ -3210,7 +3143,7 @@ class MultiAgentAnnotator:
             name="Adjudicator",
             system_message=_adjudicator_prompt_fn(
                 critic_guideline, entity_schema_str, relation_schema,
-                **_rel_prompt_kwargs, **_gs_kwargs),
+                **_rel_prompt_kwargs, **_accepted(_adjudicator_prompt_fn, _gs_kwargs)),
             llm_config=adjudicator_llm,
             human_input_mode="NEVER",
             is_termination_msg=adjudicator_is_done,
@@ -3243,24 +3176,19 @@ class MultiAgentAnnotator:
         # No sections to search means guideline_search can only ever return
         # nothing. Offering it anyway spends tokens on a tool call that cannot
         # help and invites the model to treat the empty result as evidence.
-        if not all_sections:
+        # Not registered when the guidelines are pasted in full (MoBiKo, or
+        # CoNLL with --guideline-search off): a tool the prompt never mentions
+        # should not be in the tool list either.
+        if not all_sections or not _gs_on:
             annotator_tools = [t for t in annotator_tools if t[0] is not guideline_search]
             critic_tools = [t for t in critic_tools if t[0] is not guideline_search]
-            logger.info("guideline_search not registered: no guideline sections loaded.")
-        # Same reasoning for the relation tools: with no guide loaded they can
-        # only answer "nothing", and the prompt has already been told not to
-        # require them (relation_search_mandatory is ANDed with bool(relation_guide)).
-        if not relation_guide:
-            _relation_tools = {list_relation_types, relation_search}
-            annotator_tools = [t for t in annotator_tools if t[0] not in _relation_tools]
-            critic_tools = [t for t in critic_tools if t[0] not in _relation_tools]
-            logger.info("relation tools not registered: no relation guide loaded.")
-        else:
-            logger.info(
-                "relation guide: %d relations — names in prompt, definitions "
-                "tool-only (%s lookup).",
-                len(relation_guide),
-                "mandatory" if relation_search_mandatory else "optional")
+            logger.info("guideline_search not registered.")
+        # schema_lookup serves the old entity-type-pair table, which is not the
+        # relation vocabulary and conflicts with the relation guideline's
+        # validity rules. Dropped for MoBiKo 2026-11-13; CoNLL keeps it.
+        if prompt_set != "conll":
+            annotator_tools = [t for t in annotator_tools if t[0] is not schema_lookup]
+            critic_tools = [t for t in critic_tools if t[0] is not schema_lookup]
         _register_tools_on_agents(self.annotator,  self.annotator_executor, annotator_tools)
         _register_tools_on_agents(self.critic,     self.critic_executor,    critic_tools)
         _register_tools_on_agents(self.adjudicator, self.adj_executor,      critic_tools)
@@ -3277,7 +3205,7 @@ class MultiAgentAnnotator:
             adjudicator_temperature=adjudicator_temp,
             max_rounds=max_rounds,
             deliberation_mode=deliberation_mode,
-            guideline_search_enabled=guideline_search_enabled,
+            guideline_search_enabled=_gs_on,
             context_radius=context_radius,
             nested_spans=nested_spans,
             strict_critic=strict_critic,
@@ -3292,12 +3220,15 @@ class MultiAgentAnnotator:
             include_relation_schema=include_relation_schema and prompt_set == "conll",
             relation_guide_path=str(self.relation_guide_path) if self.relation_guide_path else None,
             relation_guide_size=len(relation_guide),
-            relation_search_mandatory=relation_search_mandatory and bool(relation_guide),
+            relation_guideline_path=(str(self.relation_guideline_path)
+                                     if self.relation_guideline_path else None),
+            relation_guideline_hash=(_guideline_sections_hash(relation_guideline_sections)
+                                     if relation_guideline_sections else None),
             relation_properties=relation_properties and prompt_set != "conll",
             split_counts=split_counts and prompt_set != "conll",
             entity_ids=entity_ids and prompt_set != "conll",
-            relation_search_registered=any(
-                t[0] is relation_search for t in annotator_tools),
+            no_verb_entities=no_verb_entities and prompt_set != "conll",
+            pronoun_anchors=pronoun_anchors and prompt_set != "conll",
             entity_types=list(entity_types_list) if entity_types_list else None,
             prompt_set=prompt_set,
             single_pass=single_pass,
@@ -3350,14 +3281,17 @@ class MultiAgentAnnotator:
             # output alone once the guide can be swapped, so it is stamped here.
             "relation_guide_path": cfg.get("relation_guide_path"),
             "relation_guide_size": cfg.get("relation_guide_size"),
-            "relation_search_mandatory": cfg.get("relation_search_mandatory"),
+            # The narrative relation guideline in the prompts (None = none).
+            "relation_guideline_path": cfg.get("relation_guideline_path"),
+            "relation_guideline_hash": cfg.get("relation_guideline_hash"),
             # Whether the agents were asked for relation properties. A run without
             # them has `property` = "" everywhere, which must not be read as "no
             # relation in this run was negated".
             "relation_properties": bool(cfg.get("relation_properties")),
             "split_counts": bool(cfg.get("split_counts")),
             "entity_ids": bool(cfg.get("entity_ids")),
-            "relation_search_registered": cfg.get("relation_search_registered"),
+            "no_verb_entities": bool(cfg.get("no_verb_entities")),
+            "pronoun_anchors": bool(cfg.get("pronoun_anchors")),
             "entity_types": cfg.get("entity_types"),
             # Which prompt templates the agents actually ran with. Two corpora with
             # structurally parallel but textually different prompts means a run is
@@ -3759,6 +3693,7 @@ class MultiAgentAnnotator:
                 ann_msg = self._build_annotator_revision_msg(
                     sentence, last_annotator_text, last_critic_text,
                     pre_identified_entities,
+                    guideline_search=self.run_meta.get("guideline_search_registered", False),
                 )
             logger.info("  [round %d] Annotator …", round_idx + 1)
             ann_content, ann_record = self._run_agent_turn(self.annotator, self.annotator_executor, ann_msg)
@@ -4737,7 +4672,10 @@ class MultiAgentAnnotator:
         prev_annotation_text: str,
         critic_feedback_text: str,
         pre_identified_entities: Optional[List[dict]] = None,
+        guideline_search: bool = False,
     ) -> str:
+        check = ("check it with guideline_search or schema_lookup" if guideline_search
+                 else "check it against the guidelines in your instructions")
         clean_ann = MultiAgentAnnotator._strip_terminate(prev_annotation_text)
         clean_crit = MultiAgentAnnotator._strip_terminate(critic_feedback_text)
         msg = (
@@ -4751,8 +4689,7 @@ class MultiAgentAnnotator:
             f"a missing entity/relation). This should be your default.\n"
             f"- If you have clear evidence that your original annotation was correct, you "
             f"may keep it instead of conceding — but only when you can justify it.\n\n"
-            f"If a point is genuinely unclear, check it with guideline_search or "
-            f"schema_lookup before deciding.\n\n"
+            f"If a point is genuinely unclear, {check} before deciding.\n\n"
             f"For any span you keep against the Critic's objection, its \"reasoning\" field "
             f"must briefly cite the guideline step, schema rule, or sentence evidence that "
             f"supports keeping it.\n\n"

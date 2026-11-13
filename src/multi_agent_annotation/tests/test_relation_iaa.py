@@ -32,10 +32,10 @@ def _rel(s1, e1, t1, x1, label, s2, e2, t2, x2) -> ri.Rel:
                   ri.Arg(s1, e1, t1, x1), ri.Arg(s2, e2, t2, x2), "", "")
 
 
-BIRDS_HAS_RICHNESS = _rel(0, 5, "BIOTIC ENTITY", "birds", "HAS_PROPERTY",
-                          10, 20, "BIOTIC PROPERTY", "richness")
-TREES_CAUSE_GROWTH = _rel(50, 55, "BIOTIC ENTITY", "trees", "CAUSES",
-                          60, 70, "BIOTIC PROPERTY", "growth")
+BIRDS_HAS_RICHNESS = _rel(0, 5, "BIOTIC_ENTITY", "birds", "HAS_PROPERTY",
+                          10, 20, "BIOTIC_PROPERTY", "richness")
+TREES_CAUSE_GROWTH = _rel(50, 55, "BIOTIC_ENTITY", "trees", "CAUSES",
+                          60, 70, "BIOTIC_PROPERTY", "growth")
 
 
 def _entity_relation(e1_offsets, e2_offsets, label="HAS_PROPERTY", level=0,
@@ -58,8 +58,8 @@ def test_arg_modes_agree_on_an_exact_match():
 
 
 def test_strict_needs_the_entity_type_boundary_does_not():
-    a = ri.Arg(0, 5, "BIOTIC ENTITY", "birds")
-    b = ri.Arg(0, 5, "ABIOTIC ENTITY", "birds")
+    a = ri.Arg(0, 5, "BIOTIC_ENTITY", "birds")
+    b = ri.Arg(0, 5, "ABIOTIC_ENTITY", "birds")
     assert ri.arg_score(a, b, "strict") is None
     assert ri.arg_score(a, b, "boundary") is not None
 
@@ -87,16 +87,16 @@ def test_unknown_mode_is_an_error():
 # ───────────────────────── relation matching ─────────────────────────
 
 def test_labeled_matching_requires_the_same_label():
-    other_label = _rel(0, 5, "BIOTIC ENTITY", "birds", "LOCATED_IN",
-                       10, 20, "BIOTIC PROPERTY", "richness")
+    other_label = _rel(0, 5, "BIOTIC_ENTITY", "birds", "LOCATED_IN",
+                       10, 20, "BIOTIC_PROPERTY", "richness")
     assert ri.match_relations([BIRDS_HAS_RICHNESS], [other_label], "boundary") == []
     assert len(ri.match_relations([BIRDS_HAS_RICHNESS], [other_label], "boundary",
                                   labeled=False)) == 1
 
 
 def test_direction_matters_unless_undirected_is_requested():
-    swapped = _rel(10, 20, "BIOTIC PROPERTY", "richness", "HAS_PROPERTY",
-                   0, 5, "BIOTIC ENTITY", "birds")
+    swapped = _rel(10, 20, "BIOTIC_PROPERTY", "richness", "HAS_PROPERTY",
+                   0, 5, "BIOTIC_ENTITY", "birds")
     assert ri.match_relations([BIRDS_HAS_RICHNESS], [swapped], "boundary") == []
     m = ri.match_relations([BIRDS_HAS_RICHNESS], [swapped], "boundary",
                            undirected=True)
@@ -105,8 +105,8 @@ def test_direction_matters_unless_undirected_is_requested():
 
 def test_same_direction_wins_over_a_swapped_candidate():
     """A symmetric relation must not be credited via the swapped alignment."""
-    swapped = _rel(10, 20, "BIOTIC PROPERTY", "richness", "HAS_PROPERTY",
-                   0, 5, "BIOTIC ENTITY", "birds")
+    swapped = _rel(10, 20, "BIOTIC_PROPERTY", "richness", "HAS_PROPERTY",
+                   0, 5, "BIOTIC_ENTITY", "birds")
     m = ri.match_relations([BIRDS_HAS_RICHNESS],
                            [BIRDS_HAS_RICHNESS, swapped], "boundary",
                            undirected=True)
@@ -122,8 +122,8 @@ def test_matching_is_one_to_one():
 
 
 def test_offset_shift_matches_only_under_the_relaxed_modes():
-    shifted = _rel(1, 6, "BIOTIC ENTITY", "birds", "HAS_PROPERTY",
-                   10, 20, "BIOTIC PROPERTY", "richness")
+    shifted = _rel(1, 6, "BIOTIC_ENTITY", "birds", "HAS_PROPERTY",
+                   10, 20, "BIOTIC_PROPERTY", "richness")
     got = {mode: len(ri.match_relations([BIRDS_HAS_RICHNESS], [shifted], mode))
            for mode in ri.ARG_MODES}
     assert got == {"strict": 0, "boundary": 0, "normalized": 1, "overlap": 1, "text": 1}

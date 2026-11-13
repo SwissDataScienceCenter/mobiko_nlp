@@ -68,17 +68,17 @@ def test_not_a_value(text):
 # ── in the graph ─────────────────────────────────────────────────
 
 def test_values_are_measurements_not_shared_concepts(tmp_path):
-    rows = [_row("x1", "cover", "ABIOTIC PROPERTY", doc="X#00"),
-            _row("x2", "25%", "QUANTITATIVE PROPERTY", doc="X#00"),
-            _row("y1", "loss", "BIOTIC PROPERTY", doc="Y#00"),
-            _row("y2", "25%", "QUANTITATIVE PROPERTY", doc="Y#00")]
+    rows = [_row("x1", "cover", "ABIOTIC_PROPERTY", doc="X#00"),
+            _row("x2", "25%", "QUANTITATIVE_PROPERTY", doc="X#00"),
+            _row("y1", "loss", "BIOTIC_PROPERTY", doc="Y#00"),
+            _row("y2", "25%", "QUANTITATIVE_PROPERTY", doc="Y#00")]
     for r in rows:
         r["entity_id"] = f"mobiko:{r['text']}"
     path, table = _setup(tmp_path, rows, [
         {"text": "Cover was 25% (p = .01).", "relations": [
-            _rel("r1", "x1", "x2", "HAS_VALUE", "ABIOTIC PROPERTY", "QUANTITATIVE PROPERTY")]},
+            _rel("r1", "x1", "x2", "HAS_VALUE", "ABIOTIC_PROPERTY", "QUANTITATIVE_PROPERTY")]},
         {"text": "Loss was 25%.", "relations": [
-            _rel("r2", "y1", "y2", "HAS_VALUE", "BIOTIC PROPERTY", "QUANTITATIVE PROPERTY")]}])
+            _rel("r2", "y1", "y2", "HAS_VALUE", "BIOTIC_PROPERTY", "QUANTITATIVE_PROPERTY")]}])
     nodes, edges, stats = build([path], table, store=tmp_path / "s.sqlite")
     ms = [n for n in nodes if n["kind"] == "Measurement"]
     assert len(ms) == 2 and {m["doc_id"] for m in ms} == {"X#00", "Y#00"}
@@ -97,28 +97,28 @@ def test_values_are_measurements_not_shared_concepts(tmp_path):
 
 
 def test_a_counted_entity_stays_an_entity(tmp_path):
-    rows = [_row("a", "Five sites", "SPATIAL ENTITY"), _row("b", "Tanzania", "SPATIAL ENTITY")]
+    rows = [_row("a", "Five sites", "SPATIAL_ENTITY"), _row("b", "Tanzania", "SPATIAL_ENTITY")]
     path, table = _setup(tmp_path, rows, [{"text": "s", "relations": [
-        _rel("r", "a", "b", "LOCATED_IN", "SPATIAL ENTITY", "SPATIAL ENTITY")]}])
+        _rel("r", "a", "b", "LOCATED_IN", "SPATIAL_ENTITY", "SPATIAL_ENTITY")]}])
     nodes, _, _ = build([path], table)
     assert not any(n["kind"] == "Measurement" for n in nodes)
 
 
 def test_measurements_can_be_turned_off(tmp_path):
-    rows = [_row("a", "cover", "ABIOTIC PROPERTY"), _row("b", "25%", "QUANTITATIVE PROPERTY")]
+    rows = [_row("a", "cover", "ABIOTIC_PROPERTY"), _row("b", "25%", "QUANTITATIVE_PROPERTY")]
     path, table = _setup(tmp_path, rows, [{"text": "s", "relations": [
-        _rel("r", "a", "b", "HAS_VALUE", "ABIOTIC PROPERTY", "QUANTITATIVE PROPERTY")]}])
+        _rel("r", "a", "b", "HAS_VALUE", "ABIOTIC_PROPERTY", "QUANTITATIVE_PROPERTY")]}])
     nodes, _, _ = build([path], table, measurements=False)
     assert not any(n["kind"] == "Measurement" for n in nodes)
 
 
 def test_has_property_to_a_number_is_read_as_has_value(tmp_path):
     """Decided 3 Nov 2026: a thing links to its number by HAS_VALUE."""
-    rows = [_row("a", "species", "BIOTIC ENTITY"), _row("b", "28", "QUANTITATIVE PROPERTY"),
-            _row("c", "richness", "BIOTIC PROPERTY"), _row("d", "p = .03", "QUANTITATIVE PROPERTY")]
+    rows = [_row("a", "species", "BIOTIC_ENTITY"), _row("b", "28", "QUANTITATIVE_PROPERTY"),
+            _row("c", "richness", "BIOTIC_PROPERTY"), _row("d", "p = .03", "QUANTITATIVE_PROPERTY")]
     path, table = _setup(tmp_path, rows, [{"text": "s", "relations": [
-        _rel("r1", "a", "b", "HAS_PROPERTY", "BIOTIC ENTITY", "QUANTITATIVE PROPERTY"),
-        _rel("r2", "c", "d", "HAS_PROPERTY", "BIOTIC PROPERTY", "QUANTITATIVE PROPERTY")]}])
+        _rel("r1", "a", "b", "HAS_PROPERTY", "BIOTIC_ENTITY", "QUANTITATIVE_PROPERTY"),
+        _rel("r2", "c", "d", "HAS_PROPERTY", "BIOTIC_PROPERTY", "QUANTITATIVE_PROPERTY")]}])
     _, edges, stats = build([path], table)
     by_target = {e["target"]: e for e in edges if e["relation"] not in STRUCTURAL}
     count = next(e for t, e in by_target.items() if t.endswith(":b#1"))

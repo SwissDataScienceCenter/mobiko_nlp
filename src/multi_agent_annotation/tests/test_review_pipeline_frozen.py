@@ -44,31 +44,55 @@ import prompts as P  # noqa: E402
 RT = ["HAS_PROPERTY", "HAS_ROLE", "LOCATED_IN"]
 GL, ES, RS = "GUIDELINE", "ENTITY SCHEMA", {}
 
+# RE-PINNED 2026-11-12 (Anisia): the "Relations have NO entity-type
+# restrictions" rule was rewritten in place — relation arguments must fit the
+# relation's definition and the relation guideline, never re-type to fit.
+# Decided that archived review runs will not be reproduced, so review-mode runs
+# from here on are NOT comparable to the 17 archived ones. The adjudicator
+# prompts never had the rule and keep their hashes.
+#
+# RE-PINNED 2026-11-13 (Anisia): the relation_search and list_relation_types
+# tools were removed. The relation guideline in the prompt lists every relation
+# with its definition, so the prompts now only point to it. Cold-start prompts
+# (no relation guideline) keep the name list but lose the tool lines. All eight
+# prompts changed. Same day: the relation list is closed — only names
+# defined in the relation guideline; if none fits, no relation. Cold-start
+# prompts now also get the relation guideline and no separate name list.
+#
+# RE-PINNED 2026-11-13 (Anisia): guideline_search removed from the MoBiKo
+# prompts — every role gets the decision table, the entity guideline and the
+# relation guideline in full. The mandatory/optional annotator variants are
+# now the same prompt, so they are one entry.
+#
+# RE-PINNED 2026-11-13 (Anisia, prompt review A): schema_lookup dropped; no
+# "exploratory relation set" rule; CONCEPT rule aligned with the guidelines;
+# type-spelling rule; Numbers/Verbs/Pronouns apply to undisputed spans; the
+# guideline headings now come from the pipeline; cold-start note limited to
+# the entity scaffold.
+#
+# RE-PINNED 2026-11-13 (Anisia): entity types are written with underscores
+# everywhere (BIOTIC_PROPERTY), like relation names.
 GOLDEN = {
-    "annotator_pipeline_mandatory": "d4c04ce36b8fb6da",
-    "annotator_pipeline_optional":  "482ad22696f41d5f",
-    "critic":                       "a0d338232a5e6ea9",
-    "critic_strict":                "a23dc50cfb7b1542",
-    "adjudicator":                  "254619eb0f5e298a",
-    "annotator_coldstart":          "b15e1adf21fe6e8a",
-    "critic_coldstart":             "a68c28701cc59b34",
-    "adjudicator_coldstart":        "3cd72f239a5cb2de",
+    "annotator_pipeline":           "174947a44653e33d",
+    "critic":                       "4051a5d5eb6ba7a5",
+    "critic_strict":                "669d7ae15dee08b1",
+    "adjudicator":                  "ed4e45f37fd7f338",
+    "annotator_coldstart":          "4f1c6cdc14b8bd64",
+    "critic_coldstart":             "9095dba4f66b876f",
+    "adjudicator_coldstart":        "9f0a8a737e5cd3e7",
 }
 
 RENDER = {
-    "annotator_pipeline_mandatory": lambda: P._annotator_system_msg(
-        GL, ES, RS, guideline_search_mandatory=True, relation_types=RT),
-    "annotator_pipeline_optional": lambda: P._annotator_system_msg(
-        GL, ES, RS, guideline_search_mandatory=False, relation_types=RT),
-    "critic": lambda: P._critic_system_msg(GL, ES, RS, relation_types=RT),
-    "critic_strict": lambda: P._critic_system_msg_strict(GL, ES, RS, relation_types=RT),
-    "adjudicator": lambda: P._adjudicator_system_msg(GL, ES, RS, relation_types=RT),
+    "annotator_pipeline": lambda: P._annotator_system_msg(GL, ES, RS),
+    "critic": lambda: P._critic_system_msg(GL, ES, RS),
+    "critic_strict": lambda: P._critic_system_msg_strict(GL, ES, RS),
+    "adjudicator": lambda: P._adjudicator_system_msg(GL, ES, RS),
     "annotator_coldstart": lambda: P._annotator_system_msg_coldstart(
-        GL, ES, RS, relation_types=RT),
+        GL, ES, RS),
     "critic_coldstart": lambda: P._critic_system_msg_coldstart(
-        GL, ES, RS, relation_types=RT),
+        GL, ES, RS),
     "adjudicator_coldstart": lambda: P._adjudicator_system_msg_coldstart(
-        GL, ES, RS, relation_types=RT),
+        GL, ES, RS),
 }
 
 
@@ -119,4 +143,10 @@ def test_review_revision_message_is_unchanged():
     msg = M.MultiAgentAnnotator._build_annotator_revision_msg(
         "A sentence.", ann, '{"disagreements": []}', None)
     got = hashlib.sha256(msg.encode()).hexdigest()[:16]
-    assert got == "e96a86696282160c", f"review revision message changed -> {got}"
+    # Re-pinned 2026-11-13: MoBiKo has no guideline_search or schema_lookup,
+    # so the message points at the pasted guidelines instead.
+    assert got == "f35f51b7f8bb00a8", f"review revision message changed -> {got}"
+    # With guideline_search (CoNLL) the message is the archived one.
+    msg_gs = M.MultiAgentAnnotator._build_annotator_revision_msg(
+        "A sentence.", ann, '{"disagreements": []}', None, guideline_search=True)
+    assert hashlib.sha256(msg_gs.encode()).hexdigest()[:16] == "e96a86696282160c"

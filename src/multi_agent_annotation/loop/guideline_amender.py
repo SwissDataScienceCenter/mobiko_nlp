@@ -101,14 +101,13 @@ if load_dotenv:
 
 # The closed set of valid entity types (normalised), used to positively
 # recognise entity-type confusions rather than treating them as a catch-all.
-_ENTITY_TYPES = {re.sub(r"\s+", " ", t.strip().upper()) for t in SCHEMA_BIODIV_LIST}
+_ENTITY_TYPES = {re.sub(r"[\s_]+", "_", t.strip().upper()) for t in SCHEMA_BIODIV_LIST}
 
 # Critic "labels" that mean "this should not have been annotated / the relation
 # is not valid" rather than a competing entity type.
-_SCOPE_LABELS = {"IGNORE", "IGNORED", "NOT ANNOTATED", "DROP", "REMOVE"}
+_SCOPE_LABELS = {"IGNORE", "IGNORED", "NOT_ANNOTATED", "DROP", "REMOVE"}
 _RELATION_INVALID_LABELS = {
-    "INVALID", "INVALID_RELATION", "INVALID RELATION", "NO_RELATION",
-    "NO RELATION", "RELATION INVALID PER SCHEMA",
+    "INVALID", "INVALID_RELATION", "NO_RELATION", "RELATION_INVALID_PER_SCHEMA",
 }
 
 
@@ -117,12 +116,15 @@ _RELATION_INVALID_LABELS = {
 # ─────────────────────────────────────────────────────────────
 
 def _norm_label(label: str) -> str:
-    return re.sub(r"\s+", " ", (label or "").strip().upper())
+    return re.sub(r"[\s_]+", "_", (label or "").strip().upper())
 
 
 def _looks_like_relation(label: str) -> bool:
-    """Relations are SCREAMING_SNAKE (IS_AFFECTING, LOCATED_IN, HAS_PROPERTY)."""
-    return "_" in label and " " not in label.strip()
+    """Relations are SCREAMING_SNAKE (IS_AFFECTING, LOCATED_IN, HAS_PROPERTY).
+    Entity types are too (BIOTIC_ENTITY, since 2026-11-13), so they are
+    excluded by name rather than by spelling."""
+    norm = _norm_label(label)
+    return "_" in norm and " " not in (label or "").strip() and norm not in _ENTITY_TYPES
 
 
 def classify_pattern(annotator: str, critic: str) -> str:
@@ -358,8 +360,8 @@ _DECISION_TEST_RUBRIC = {
     "entity_type": (
         "A concrete typing test that distinguishes the two ENTITY TYPES via an "
         "observable property of the span, phrased as checkable questions mapping "
-        "to a label, e.g. \"Can you point to it on a map? → SPATIAL ENTITY; is it "
-        "a physical substance/material? → ABIOTIC ENTITY\"."
+        "to a label, e.g. \"Can you point to it on a map? → SPATIAL_ENTITY; is it "
+        "a physical substance/material? → ABIOTIC_ENTITY\"."
     ),
     "relation_validity": (
         "A concrete test for WHEN the relation holds and is schema-valid, phrased "

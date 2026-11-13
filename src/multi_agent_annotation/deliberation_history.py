@@ -278,8 +278,8 @@ def analyze(records: List[dict]) -> Dict[str, Any]:
                     missing_types[mt] += 1
             for d in cr["disagreements"]:
                 dis_by_round[k] += 1
-                a = (d.get("annotator_label") or "?").strip().upper()
-                b = (d.get("proposed_label") or "?").strip().upper()
+                a = re.sub(r"[\s_]+", "_", (d.get("annotator_label") or "?").strip().upper())
+                b = re.sub(r"[\s_]+", "_", (d.get("proposed_label") or "?").strip().upper())
                 sev = (d.get("severity") or "unspecified").lower()
                 severity_by_round[k][sev] += 1
                 # A "disagreement" entry with the SAME label on both sides isn't a

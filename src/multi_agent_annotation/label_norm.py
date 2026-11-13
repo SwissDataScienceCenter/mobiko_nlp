@@ -51,14 +51,14 @@ def normalize_text(text: Optional[str]) -> str:
 
 _ENTITY_TYPE_ALIASES: Dict[str, str] = {
     # v1 -> v2 schema renames.
-    "BIOTIC COLLECTIVE ENTITY": "BIOTIC ENTITY",
-    "ABIOTIC COLLECTIVE ENTITY": "ABIOTIC ENTITY",
+    "BIOTIC_COLLECTIVE_ENTITY": "BIOTIC_ENTITY",
+    "ABIOTIC_COLLECTIVE_ENTITY": "ABIOTIC_ENTITY",
     # Observed misspellings. Listed EXPLICITLY rather than fuzzy-matched: a
     # near-miss repair that guesses would risk assigning the wrong label, which
     # is worse than scoring 0 on a visibly broken one.
-    "ANTHROGENIC ENTITY": "ANTHROPOGENIC ENTITY",
-    "ANTHROGENIC PROCESS": "ANTHROPOGENIC PROCESS",
-    "ANTHROGENIC PROPERTY": "ANTHROPOGENIC PROPERTY",
+    "ANTHROGENIC_ENTITY": "ANTHROPOGENIC_ENTITY",
+    "ANTHROGENIC_PROCESS": "ANTHROPOGENIC_PROCESS",
+    "ANTHROGENIC_PROPERTY": "ANTHROPOGENIC_PROPERTY",
 }
 
 # The schema list canonicalize_entity_type validates against when the
@@ -66,11 +66,11 @@ _ENTITY_TYPE_ALIASES: Dict[str, str] = {
 # QUALITATIVE/QUANTITATIVE are PROPERTY, not ENTITY: the human gold types 339
 # spans that way, and an earlier typo here flagged every one as off-schema.
 _FALLBACK_ENTITY_TYPES: List[str] = [
-    "ABIOTIC ENTITY", "ABIOTIC PROCESS", "ABIOTIC PROPERTY",
-    "ANTHROPOGENIC ENTITY", "ANTHROPOGENIC PROCESS", "ANTHROPOGENIC PROPERTY",
-    "BIOTIC ENTITY", "BIOTIC PROCESS", "BIOTIC PROPERTY",
-    "CONCEPT", "SPATIAL ENTITY", "SPATIAL PROPERTY", "TEMPORAL ENTITY", "TEMPORAL PROPERTY",
-    "QUALITATIVE PROPERTY", "QUANTITATIVE PROPERTY",
+    "ABIOTIC_ENTITY", "ABIOTIC_PROCESS", "ABIOTIC_PROPERTY",
+    "ANTHROPOGENIC_ENTITY", "ANTHROPOGENIC_PROCESS", "ANTHROPOGENIC_PROPERTY",
+    "BIOTIC_ENTITY", "BIOTIC_PROCESS", "BIOTIC_PROPERTY",
+    "CONCEPT", "SPATIAL_ENTITY", "SPATIAL_PROPERTY", "TEMPORAL_ENTITY", "TEMPORAL_PROPERTY",
+    "QUALITATIVE_PROPERTY", "QUANTITATIVE_PROPERTY",
 ]
 
 # Populated in place by the orchestrator at run time. Mutated with
@@ -138,7 +138,12 @@ def canonical_span_text(text: Optional[str]) -> str:
 def canonicalize_entity_type(raw: Optional[str], record_off_schema: bool = True) -> str:
     """Normalise a label's FORMATTING. Never changes which label was meant.
 
-    "BIOTIC_ENTITY", "biotic  entity", " Biotic-Entity " -> "BIOTIC ENTITY"
+    "BIOTIC ENTITY", "biotic  entity", " Biotic-Entity " -> "BIOTIC_ENTITY"
+
+    Entity types are underscore-joined, like relation names (decided
+    2026-11-13). Data written before that uses spaces ("BIOTIC ENTITY"); it is
+    not rewritten — every reader goes through this function, which maps both
+    spellings to the same label.
 
     A label that is STILL not in the schema after canonicalisation is returned
     unchanged and counted in ``_OFF_SCHEMA_LABELS`` — deliberately not dropped.
@@ -152,19 +157,20 @@ def canonicalize_entity_type(raw: Optional[str], record_off_schema: bool = True)
     text = re.sub(r"\s+", " ", text).strip().upper()
     if not text:
         return ""
-    text = _ENTITY_TYPE_ALIASES.get(text, text)
     # Relation pseudo-labels (e.g. "RELATION:CAUSAL") are a different vocabulary
     # and are not validated against the entity schema.
     if text.startswith(RELATION_PREFIX):
         return text
+    text = text.replace(" ", "_")
+    text = _ENTITY_TYPE_ALIASES.get(text, text)
     valid = _ALL_ENTITY_TYPES or set(_FALLBACK_ENTITY_TYPES)
 
-    # Missing separator: "QUANTITATIVEPROPERTY" -> "QUANTITATIVE PROPERTY". Only
-    # applied when inserting one space yields EXACTLY ONE schema label, so it is
-    # a deterministic repair rather than a guess.
-    if text not in valid and " " not in text:
-        split = [f"{text[:i]} {text[i:]}" for i in range(1, len(text))
-                 if f"{text[:i]} {text[i:]}" in valid]
+    # Missing separator: "QUANTITATIVEPROPERTY" -> "QUANTITATIVE_PROPERTY". Only
+    # applied when inserting one separator yields EXACTLY ONE schema label, so
+    # it is a deterministic repair rather than a guess.
+    if text not in valid and "_" not in text:
+        split = [f"{text[:i]}_{text[i:]}" for i in range(1, len(text))
+                 if f"{text[:i]}_{text[i:]}" in valid]
         if len(split) == 1:
             logger.info("Recovered missing separator: %r -> %r", text, split[0])
             text = split[0]
@@ -214,9 +220,8 @@ def canonicalize_relation_type(raw: Optional[str], record_off_schema: bool = Tru
 
     "has property", "Has-Property", "HAS  PROPERTY" -> "HAS_PROPERTY".
 
-    Relation names are underscore-joined (HAS_PROPERTY, LOCATED_IN), the opposite
-    convention to entity types, which are space-joined. That is the only real
-    difference from canonicalize_entity_type; the reasoning is identical, and so
+    Relation names are underscore-joined (HAS_PROPERTY, LOCATED_IN), like entity
+    types. The reasoning is the same as in canonicalize_entity_type, and so
     is the refusal to drop: a relation whose label is still unknown after
     canonicalisation is returned unchanged and counted in _OFF_SCHEMA_RELATIONS.
     Dropping it would remove a triplet a human might have accepted, and the
@@ -237,17 +242,15 @@ def canonicalize_relation_type(raw: Optional[str], record_off_schema: bool = Tru
 
     if text not in _ALL_RELATION_TYPES:
         if not record_off_schema:
-            # Probes, not emitted labels: relation_search normalises an arbitrary
-            # user query to try an exact-name hit, and the guide loader normalises
-            # its own rows. Counting either would fill the run's off-schema report
-            # with things no agent ever annotated.
+            # Not an emitted label (e.g. the guide loader normalising its own
+            # rows). Counting it would fill the run's off-schema report with
+            # things no agent ever annotated.
             return text
         _OFF_SCHEMA_RELATIONS[text] = _OFF_SCHEMA_RELATIONS.get(text, 0) + 1
         if _OFF_SCHEMA_RELATIONS[text] == 1:  # log each novel label once
             logger.warning(
                 "Off-schema relation %r (canonicalised from %r) — kept, not "
-                "dropped. The relation guide is the closed vocabulary; check "
-                "that the agent called relation_search before emitting this.",
+                "dropped. It is not in the relation guideline's list.",
                 text, raw
             )
     return text

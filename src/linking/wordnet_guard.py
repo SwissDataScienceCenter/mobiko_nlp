@@ -31,7 +31,7 @@ exactly that:
     large-antlered muntjac, collared laughingthrush   all exactly 0
 
 The useful property is NOT that generic and specific terms occupy disjoint
-ranges — they do not. Checked across all 225 unique BIOTIC ENTITY forms in the
+ranges — they do not. Checked across all 225 unique BIOTIC_ENTITY forms in the
 human gold, `tetrapods` and `leafhoppers` are plainly generic and score 1. What
 does hold, checked over the whole population where this guard can fail open, is
 narrower and is the thing actually relied on:

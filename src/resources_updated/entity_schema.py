@@ -663,54 +663,54 @@ Qualitative property (A non-numeric attribute that describes a quality or catego
 """
 
 SCHEMA_BIODIV_SHORT = """
-ABIOTIC ENTITY (DEFINITION: A non-living natural physical object or component of the environment, e.g., rock, glacier, soil, river)
+ABIOTIC_ENTITY (DEFINITION: A non-living natural physical object or component of the environment, e.g., rock, glacier, soil, river)
 
-ABIOTIC PROCESS (DEFINITION: A physical or chemical change in the environment (e.g., erosion, landsliding, glacial melt).
+ABIOTIC_PROCESS (DEFINITION: A physical or chemical change in the environment (e.g., erosion, landsliding, glacial melt).
 
-ABIOTIC PROPERTY (DEFINITION: A measurable physical or chemical attribute)
+ABIOTIC_PROPERTY (DEFINITION: A measurable physical or chemical attribute)
 
-ANTHROPOGENIC ENTITY (DEFINITION: A human-made object, material or social construct, e.g., road, dam, policy)
+ANTHROPOGENIC_ENTITY (DEFINITION: A human-made object, material or social construct, e.g., road, dam, policy)
 
-ANTHROPOGENIC PROCESS (DEFINITION: An activity or action performed by humans that affects socioecological systems, e.g., grazing, mining, policy implementation)
+ANTHROPOGENIC_PROCESS (DEFINITION: An activity or action performed by humans that affects socioecological systems, e.g., grazing, mining, policy implementation)
 
-ANTHROPOGENIC PROPERTY (DEFINITION: A measurable social, economic or governance attribute, e.g., population density, land tenure type)
+ANTHROPOGENIC_PROPERTY (DEFINITION: A measurable social, economic or governance attribute, e.g., population density, land tenure type)
 
-BIOTIC ENTITY (DEFINITION: An assemblage of organisms functioning as a unit or a living organism or taxon at the individual/species level, e.g., snow leopard, juniper species)
+BIOTIC_ENTITY (DEFINITION: An assemblage of organisms functioning as a unit or a living organism or taxon at the individual/species level, e.g., snow leopard, juniper species)
 
-BIOTIC PROCESS (DEFINITION: A biological action or interaction performed by or involving living organisms, e.g., pollination, predation, succession)
+BIOTIC_PROCESS (DEFINITION: A biological action or interaction performed by or involving living organisms, e.g., pollination, predation, succession)
 
-BIOTIC PROPERTY (DEFINITION: A trait, attribute or measurable characteristic of organisms or biotic assemblages, e.g., biomass, species richness)
+BIOTIC_PROPERTY (DEFINITION: A trait, attribute or measurable characteristic of organisms or biotic assemblages, e.g., biomass, species richness)
 
-SPATIAL ENTITY (DEFINITION: A named or operational geographic extent or geometric unit used for mapping or aggregation, e.g., watershed, grid cell, elevation belt)
+SPATIAL_ENTITY (DEFINITION: A named or operational geographic extent or geometric unit used for mapping or aggregation, e.g., watershed, grid cell, elevation belt)
 
-SPATIAL PROPERTY (DEFINITION: A geometric or positional descriptor of an entity, e.g., elevation, slope, aspect, distance)
+SPATIAL_PROPERTY (DEFINITION: A geometric or positional descriptor of an entity, e.g., elevation, slope, aspect, distance)
 
-TEMPORAL ENTITY (DEFINITION: A named or identifiable time period or phase, e.g., breeding season, monsoon, Holocene)
+TEMPORAL_ENTITY (DEFINITION: A named or identifiable time period or phase, e.g., breeding season, monsoon, Holocene)
 
-TEMPORAL PROPERTY (DEFINITION: A temporal descriptor or metric, e.g., annual, decadal, phenological timing)
+TEMPORAL_PROPERTY (DEFINITION: A temporal descriptor or metric, e.g., annual, decadal, phenological timing)
 
-QUANTITATIVE PROPERTY (DEFINITION: A measurable attribute that can be expressed as a quantity, e.g., rate, mean, percentage, index)
+QUANTITATIVE_PROPERTY (DEFINITION: A measurable attribute that can be expressed as a quantity, e.g., rate, mean, percentage, index)
 
-QUALITATIVE PROPERTY (DEFINITION: A non-numeric attribute that describes a quality or category, e.g., high/low, present/absent, increasing/decreasing, good/poor)
+QUALITATIVE_PROPERTY (DEFINITION: A non-numeric attribute that describes a quality or category, e.g., high/low, present/absent, increasing/decreasing, good/poor)
 
 CONCEPT (DEFINITION: An abstract concept or theoretical construct used in discourse (not directly a material object or process), e.g., biodiversity, resilience)
 """
 
 SCHEMA_BIODIV_LIST = [
-    "ABIOTIC ENTITY",
-    "ABIOTIC PROCESS",
-    "ABIOTIC PROPERTY",
-    "ANTHROPOGENIC ENTITY",
-    "ANTHROPOGENIC PROCESS",
-    "ANTHROPOGENIC PROPERTY",
-    "BIOTIC ENTITY",
-    "BIOTIC PROCESS",
-    "BIOTIC PROPERTY",
+    "ABIOTIC_ENTITY",
+    "ABIOTIC_PROCESS",
+    "ABIOTIC_PROPERTY",
+    "ANTHROPOGENIC_ENTITY",
+    "ANTHROPOGENIC_PROCESS",
+    "ANTHROPOGENIC_PROPERTY",
+    "BIOTIC_ENTITY",
+    "BIOTIC_PROCESS",
+    "BIOTIC_PROPERTY",
     "CONCEPT",
-    "SPATIAL ENTITY",
-    "SPATIAL PROPERTY",
-    "TEMPORAL ENTITY",
-    "TEMPORAL PROPERTY",
-    "QUANTITATIVE PROPERTY",
-    "QUALITATIVE PROPERTY",
+    "SPATIAL_ENTITY",
+    "SPATIAL_PROPERTY",
+    "TEMPORAL_ENTITY",
+    "TEMPORAL_PROPERTY",
+    "QUANTITATIVE_PROPERTY",
+    "QUALITATIVE_PROPERTY",
 ]

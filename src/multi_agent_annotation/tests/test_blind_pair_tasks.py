@@ -59,7 +59,7 @@ CONTEXT = {"before": ["Mountains host many species."],
 # not parse as annotator output, which would make the termination tests below
 # pass for the wrong reason — the message would be harmless because it is
 # malformed, not because it is tagged.
-ANN = ('{"entities": [{"text": "species richness", "entity_type": "BIOTIC PROPERTY", '
+ANN = ('{"entities": [{"text": "species richness", "entity_type": "BIOTIC_PROPERTY", '
        '"confidence": 0.9}], "relations": [], "uncertain_cases": [], '
        '"reasoning": "ok"}')
 

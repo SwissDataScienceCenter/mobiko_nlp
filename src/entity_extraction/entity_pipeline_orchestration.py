@@ -394,17 +394,17 @@ def main():
     set_base_seed(args.base_seed)
 
     type_map = {
-          "biomes": "ABIOTIC ENTITY",
-          "biota": "BIOTIC ENTITY",
-          "mountains": "BIOTIC ENTITY",
-          "mountainrange": "BIOTIC ENTITY",
-          "geography": "SPATIAL ENTITY",
-          "env_feature": "ABIOTIC PROPERTY",
-          "population": "BIOTIC COLLECTIVE ENTITY",
-          "taxon": "BIOTIC ENTITY",
+          "biomes": "ABIOTIC_ENTITY",
+          "biota": "BIOTIC_ENTITY",
+          "mountains": "BIOTIC_ENTITY",
+          "mountainrange": "BIOTIC_ENTITY",
+          "geography": "SPATIAL_ENTITY",
+          "env_feature": "ABIOTIC_PROPERTY",
+          "population": "BIOTIC_COLLECTIVE_ENTITY",
+          "taxon": "BIOTIC_ENTITY",
           "location": "SPACIAL ENTITY",
-          "habitat": "BIOTIC PROPERTY",
-          "threat": "ANTHROPOGENIC PROCESS"
+          "habitat": "BIOTIC_PROPERTY",
+          "threat": "ANTHROPOGENIC_PROCESS"
         }
 
     if args.type_map_json:

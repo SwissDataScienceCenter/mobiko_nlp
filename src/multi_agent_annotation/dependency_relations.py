@@ -455,11 +455,11 @@ if __name__ == "__main__":  # pragma: no cover
         "effective conservation efforts."
     )
     entities = [
-        {"text": "overexploitation", "entity_type": "ANTHROPOGENIC PROCESS"},
-        {"text": "status", "entity_type": "BIOTIC PROPERTY"},
-        {"text": "community composition", "entity_type": "BIOTIC PROPERTY"},
-        {"text": "wildlife", "entity_type": "BIOTIC ENTITY"},
-        {"text": "conservation efforts", "entity_type": "ANTHROPOGENIC PROCESS"},
+        {"text": "overexploitation", "entity_type": "ANTHROPOGENIC_PROCESS"},
+        {"text": "status", "entity_type": "BIOTIC_PROPERTY"},
+        {"text": "community composition", "entity_type": "BIOTIC_PROPERTY"},
+        {"text": "wildlife", "entity_type": "BIOTIC_ENTITY"},
+        {"text": "conservation efforts", "entity_type": "ANTHROPOGENIC_PROCESS"},
     ]
     relations = [
         {"e1_text": "wildlife", "e2_text": "status"},

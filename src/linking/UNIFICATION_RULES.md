@@ -104,8 +104,8 @@ under-fires.
 
 | authority | answers for |
 |---|---|
-| GBIF | BIOTIC ENTITY only |
-| GeoNames | SPATIAL ENTITY only |
+| GBIF | BIOTIC_ENTITY only |
+| GeoNames | SPATIAL_ENTITY only |
 | GO (biological process), ECOCORE | the types they declare |
 | ENVO, PATO | **every type** |
 
@@ -190,7 +190,7 @@ equal the entire mention once normalised (`Dictionary.lookup` is a
 never reaches a concept named by only part of it. Rules 6 and 7 throw candidates
 away.
 
-That is what separates these outcomes in the corpus, all of them SPATIAL ENTITY:
+That is what separates these outcomes in the corpus, all of them SPATIAL_ENTITY:
 
 | mention | outcome | why |
 |---|---|---|
@@ -265,8 +265,8 @@ Neither signal is enough alone, so the two are unioned as connected components:
 | `Diptera` / `flies` | ✗ different words | ✓ same GBIF ID |
 | `mountains` ×2, one grounded | ✓ same words | ✗ only one has an ID |
 
-**Identity is the whole label.** `BIOTIC ENTITY` is one label, not a role plus a
-domain — so `habitat` under ABIOTIC / BIOTIC / SPATIAL ENTITY is three entities,
+**Identity is the whole label.** `BIOTIC_ENTITY` is one label, not a role plus a
+domain — so `habitat` under ABIOTIC / BIOTIC / SPATIAL_ENTITY is three entities,
 and all three carry the same `authority_uri`, ENVO:01000739. 
 
 
