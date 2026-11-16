@@ -296,6 +296,7 @@ def run_live(
     critic_max_tokens: int | None = None,
     adjudicator_max_tokens: int | None = None,
     single_pass: bool = False,
+    coref_path: Path | None = None,
     annotator_prompt: str = "auto",
     use_dependency_relation_hints: bool = False,
     dependency_model: str = "en_core_web_trf",
@@ -330,6 +331,7 @@ def run_live(
         **corpus_kwargs,
         max_rounds=max_rounds,
         single_pass=single_pass,
+        coref_path=coref_path,
         annotator_prompt=annotator_prompt,
         precedent_store_path=precedent_store_path,
         guideline_search_backend=guideline_search_backend,
@@ -429,6 +431,12 @@ def main() -> None:
         help="Path to a .txt file (one sentence per line) or a directory of such files. "
              "Defaults to data/manually_labeled_last. Pass --use-demo-sentences to ignore "
              "this and use the built-in DEMO_SENTENCES instead.",
+    )
+    parser.add_argument(
+        "--coref", type=Path, default=None,
+        help="Relation-input JSON whose sentences carry a resolved \"coref\" list "
+             "(scripts/add_coref_annotations.py). Each sentence's references are "
+             "added to its task message.",
     )
     parser.add_argument(
         "--use-demo-sentences", action="store_true",
@@ -604,6 +612,7 @@ def main() -> None:
             input_path=(None if args.use_demo_sentences else args.input.resolve()),
             corpus_kwargs=corpus_kwargs,
             single_pass=args.single_pass,
+            coref_path=args.coref,
             annotator_prompt=args.annotator_prompt,
             seeds_path=seeds_path,
             annotator_model=args.annotator_model,

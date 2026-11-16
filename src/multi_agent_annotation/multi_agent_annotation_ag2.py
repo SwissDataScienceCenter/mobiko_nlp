@@ -1314,6 +1314,61 @@ _CONSISTENCY_MIN_TOKEN_OVERLAP = 0.5
 # tests/test_entity_type_canonicalisation.py asserts.
 
 
+# ─────────────────────────────────────────────────────────────
+# Resolved coreferences (added 2026-11-13)
+# ─────────────────────────────────────────────────────────────
+
+def load_coref_map(path: Path) -> Dict[str, List[Dict[str, Any]]]:
+    """Sentence text -> its resolved references, from a relation-input JSON.
+
+    The file is the relation annotation page's input format (a list of
+    documents, each with "sentences" carrying "text" and a "coref" list, as
+    written by scripts/add_coref_annotations.py). Keyed by sentence text
+    because that is all the pipeline is given; a text that occurs twice gets
+    the union of its references, de-duplicated by (offsets, antecedent).
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    docs = data if isinstance(data, list) else data.get("documents", [])
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for doc in docs:
+        for sent in doc.get("sentences", []):
+            entries = sent.get("coref") or []
+            if not entries:
+                continue
+            bucket = out.setdefault(sent["text"].strip(), [])
+            seen = {(e.get("start_char"), e.get("end_char"), e.get("antecedent")) for e in bucket}
+            for e in entries:
+                key = (e.get("start_char"), e.get("end_char"), e.get("antecedent"))
+                if key not in seen:
+                    bucket.append(e)
+                    seen.add(key)
+    return out
+
+
+def _coref_block(entries: List[Dict[str, Any]]) -> str:
+    """The resolved references for one sentence, as task-message text.
+
+    Says whether the antecedent is in this sentence or an earlier one, because
+    the pronoun rule treats the two differently (relation guideline,
+    "Pronouns"). Sentence numbers are left out: the Annotator sees no numbering.
+    """
+    if not entries:
+        return ""
+    lines = ["Resolved references (coreference resolution over the whole abstract; "
+             "use them to type a span and to find its relations):"]
+    for e in sorted(entries, key=lambda e: (e.get("start_char") or 0)):
+        off = e.get("antecedent_offset")
+        where = ("in this sentence" if off == 0
+                 else "in an earlier sentence" if isinstance(off, int) and off < 0
+                 else "elsewhere in the abstract")
+        span = ""
+        if e.get("start_char") is not None and e.get("end_char") is not None:
+            span = f' (characters {e["start_char"]}-{e["end_char"]})'
+        lines.append(f'- "{e.get("text", "")}"{span} refers to '
+                     f'"{e.get("antecedent", "")}", {where}.')
+    return "\n".join(lines)
+
+
 def _file_sha256(path: Optional[Path]) -> Optional[str]:
     """Content hash of an input, so a report can be tied to exact bytes.
 
@@ -2725,6 +2780,10 @@ class MultiAgentAnnotator:
         guideline_search_enabled: bool = True,
         context_radius: int = 1,
         nested_spans: bool = False,
+        # Resolved coreferences (relation-input JSON with a per-sentence
+        # "coref" list); each sentence's references are added to the task
+        # message. None = no references given.
+        coref_path: Optional[Path] = None,
     ):
         # deliberation_mode selects the whole pipeline shape.
         #
@@ -2749,6 +2808,9 @@ class MultiAgentAnnotator:
         self.deliberation_mode = deliberation_mode
         self.guideline_search_enabled = guideline_search_enabled
         self.context_radius = context_radius
+        self.coref_path = Path(coref_path) if coref_path else None
+        self.coref_map: Dict[str, List[Dict[str, Any]]] = (
+            load_coref_map(self.coref_path) if self.coref_path else {})
         # Whether the blind-pair vote treats a span containing another as the
         # SAME mention. IoU alone penalises nesting: 'America' (10,17) inside
         # 'Corporate America' (0,17) scores 0.41 and does not merge at the usual
@@ -2948,10 +3010,19 @@ class MultiAgentAnnotator:
         critic_temp = (0.5 if strict_critic else 0.3) if critic_temperature is None else critic_temperature
         adjudicator_temp = 0.1 if adjudicator_temperature is None else adjudicator_temperature
 
+        # MoBiKo agents have no tools (guideline_search, schema_lookup and
+        # lookup_precedent were removed 2026-11-13), and vLLM rejects a request
+        # that sets tool_choice without tools (400 "When using `tool_choice`,
+        # `tools` must be set"). demo_ag2 defaults to --tool-choice auto, so
+        # drop it here; run_meta then records the effective None.
+        if prompt_set != "conll" and tool_choice:
+            logger.info("tool_choice=%r ignored: MoBiKo agents have no tools.", tool_choice)
+            tool_choice = None
+
         # Per-role max completion tokens: None leaves the server default in place.
         # Bump these for reasoning models (e.g. Kimi) whose chain-of-thought eats
         # the default budget before the final answer is emitted.
-        annotator_llm = build_llm_config(annotator_model, temperature=annotator_temp, timeout=request_timeout, tool_choice=tool_choice, logprobs=True, top_logprobs=ANNOTATOR_TOP_LOGPROBS, max_tokens=annotator_max_tokens)
+        annotator_llm =build_llm_config(annotator_model, temperature=annotator_temp, timeout=request_timeout, tool_choice=tool_choice, logprobs=True, top_logprobs=ANNOTATOR_TOP_LOGPROBS, max_tokens=annotator_max_tokens)
         critic_llm = build_llm_config(critic_model, temperature=critic_temp, timeout=request_timeout, tool_choice=tool_choice, logprobs=True, top_logprobs=CRITIC_TOP_LOGPROBS, max_tokens=critic_max_tokens)
         adjudicator_llm = build_llm_config(adjudicator_model, temperature=adjudicator_temp, timeout=request_timeout, tool_choice=tool_choice, logprobs=True, top_logprobs=ADJUDICATOR_TOP_LOGPROBS, max_tokens=adjudicator_max_tokens)
         critic_mode_label = "strict" if strict_critic else "default"
@@ -3243,6 +3314,10 @@ class MultiAgentAnnotator:
         meta: Dict[str, Any] = {
             "input_path": str(self._input_path) if self._input_path else None,
             "input_sha256": _file_sha256(self._input_path),
+            # Resolved coreferences given in the task message (None = none).
+            "coref_path": str(self.coref_path) if getattr(self, "coref_path", None) else None,
+            "coref_sha256": _file_sha256(getattr(self, "coref_path", None)),
+            "coref_sentences": len(getattr(self, "coref_map", {}) or {}),
             # ── the experimental arm ──
             "use_dependency_relation_hints": eff_hints,
             "hints_requested": bool(cfg.get("requested_hints")),
@@ -3448,6 +3523,9 @@ class MultiAgentAnnotator:
         t0 = time.perf_counter()
         ctx = self._context_for(sentence)
         task = self._build_blind_annotation_msg(sentence, ctx)
+        _coref = _coref_block((getattr(self, "coref_map", None) or {}).get(sentence.strip(), []))
+        if _coref:
+            task += f"\n\n{_coref}"
 
         roles: Dict[str, Any] = {}
         usage: Dict[str, Any] = {}
@@ -3626,6 +3704,9 @@ class MultiAgentAnnotator:
 
         # ── Build task message ────────────────────────────────
         task_msg = f'Annotate this sentence:\n\n"{sentence}"'
+        _coref = _coref_block((getattr(self, "coref_map", None) or {}).get(sentence.strip(), []))
+        if _coref:
+            task_msg += f"\n\n{_coref}"
         if pre_identified_entities:
             task_msg += (
                 f"\n\nPre-identified entities (verify types, find relations):\n"

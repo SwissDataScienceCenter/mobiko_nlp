@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import io
 import json
 import logging
@@ -65,6 +66,7 @@ import re
 import sqlite3
 import sys
 import zipfile
+import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -544,9 +546,121 @@ def parse_gmba(auth: Authority, stats: Counter) -> Iterator[Rec]:
                                      "label" if name == label else "exact", "gmba"))
 
 
+
+# ── MeSH descriptors ─────────────────────────────────────────────
+
+MESH_URI = "http://id.nlm.nih.gov/mesh/{}"
+# Tree-number prefixes whose descriptors are not linked (a descriptor is kept
+# when ANY of its tree numbers falls outside them):
+#   B   Organisms                   GBIF grounds taxa
+#   Z   Geographicals               GeoNames / GMBA / WDPA ground places
+#   V   Publication Characteristics `map` -> Map, `collection` -> Collection
+#   M   Named Groups                `minor` -> Minors, `east african` -> East African People
+#   F   Psychiatry and Psychology   `role` -> Role
+#   L   Information Science         `feedbacks` -> Feedback
+#   H02 Health Occupations          `specialization` -> the medical specialty (11x)
+# The last five were measured on second_iteration (2026-11-16): 21 of the 113
+# MeSH links, all wrong, and no correct one lost. H01 (natural sciences: Ecology)
+# stays.
+MESH_EXCLUDED_BRANCHES = ("B", "Z", "V", "M", "F", "L", "H02")
+_MESH_RELATION_SCOPE = {"NRW": "narrow", "BRD": "broad", "REL": "related"}
+
+
+def _mesh_singular(term: str) -> Optional[str]:
+    """`Forests` -> `Forest`, so a singular mention finds a plural heading.
+
+    MeSH names countable things in the plural and the matcher only singularises
+    the MENTION (resolve_corpus._try_singular), so without this `forest` never
+    reaches `Forests`. Imported lazily: cluster pulls in WordNet, which the
+    other parsers do not need.
+    """
+    from src.linking.cluster import singular_form
+    return singular_form(term)
+
+
+def parse_mesh(auth: Authority, stats: Counter) -> Iterator[Rec]:
+    """NLM's descriptor XML (descYYYY.gz), streamed record by record.
+
+    Kept: descriptors with at least one tree number outside
+    MESH_EXCLUDED_BRANCHES. Dropped
+    descriptors still have their record read, nothing more.
+
+    Scopes, from NLM's own concept structure rather than guessed: every term of
+    the PREFERRED concept is an exact synonym (the descriptor name is the label);
+    a non-preferred concept's terms take its ConceptRelation to the preferred one
+    (NRW -> narrow, BRD -> broad, REL -> related), which the matcher never uses
+    for identity. `namespace` holds the tree numbers, `definition` the preferred
+    concept's scope note.
+    """
+    with auth.path.open("rb") as raw:
+        gz = raw.read(2) == b"\x1f\x8b"
+    # Either form: NLM's server decompresses in transit, a manual download not.
+    with (gzip.open(auth.path, "rb") if gz else auth.path.open("rb")) as fh:
+        for _, el in ET.iterparse(fh, events=("end",)):
+            if el.tag != "DescriptorRecord":
+                continue
+            stats["rows"] += 1
+            ui = el.findtext("DescriptorUI")
+            label = normalize_display(el.findtext("DescriptorName/String") or "")
+            trees = [t.text for t in el.findall("TreeNumberList/TreeNumber") if t.text]
+            if not ui or not label:
+                el.clear()
+                continue
+            if not trees:
+                stats["skipped_no_tree"] += 1
+                el.clear()
+                continue
+            if all(t.startswith(MESH_EXCLUDED_BRANCHES) for t in trees):
+                stats["skipped_branch"] += 1
+                el.clear()
+                continue
+
+            uri = MESH_URI.format(ui)
+            definition = None
+            terms: List[Tuple[str, str]] = []          # (term, scope)
+            for concept in el.findall("ConceptList/Concept"):
+                preferred = concept.get("PreferredConceptYN") == "Y"
+                if preferred:
+                    note = concept.findtext("ScopeNote")
+                    definition = " ".join(note.split()) if note else None
+                    scope = "exact"
+                else:
+                    scope = "related"
+                    cui = concept.findtext("ConceptUI")
+                    for rel in concept.findall("ConceptRelationList/ConceptRelation"):
+                        if rel.findtext("Concept2UI") == cui:
+                            scope = _MESH_RELATION_SCOPE.get(rel.get("RelationName"), "related")
+                for term in concept.findall("TermList/Term/String"):
+                    if term.text:
+                        terms.append((normalize_display(term.text), scope))
+            el.clear()
+
+            stats["concepts"] += 1
+            yield ("concept", (uri, f"MESH:{ui}", "mesh", label, definition,
+                               ";".join(sorted(trees)), 0, 1))
+            yield ("alias", (uri, label, normalize_key(label), "label", "mesh"))
+            for term, scope in terms:
+                key = normalize_key(term)
+                if not key:
+                    continue
+                if not (scope == "exact" and key == normalize_key(label)):
+                    stats[f"syn_{scope}"] += 1
+                    yield ("alias", (uri, term, key, scope, "mesh"))
+                if (scope == "exact" and "," not in term
+                        and not any(ch.isdigit() for ch in term)
+                        and not term.split()[-1].isupper()):
+                    # Inverted entry terms ("Forests, Tropical") are not phrases a
+                    # paper writes, so they get no singular; nor do acronyms
+                    # ("TENS" is not the plural of "TEN" — that matched `ten`).
+                    sing = _mesh_singular(term)
+                    if sing and normalize_key(sing) != key:
+                        stats["singular_added"] += 1
+                        yield ("alias", (uri, sing, normalize_key(sing), "exact", "mesh"))
+
+
 PARSERS = {"obograph": parse_obograph, "gbif_dwca": parse_gbif,
            "geonames_dump": parse_geonames, "wdpa_csv": parse_wdpa,
-           "gmba_dbf": parse_gmba}
+           "gmba_dbf": parse_gmba, "mesh_xml": parse_mesh}
 
 
 # ── build ────────────────────────────────────────────────────────

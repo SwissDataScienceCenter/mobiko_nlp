@@ -218,8 +218,15 @@ def test_same_string_under_two_types_is_two_entities(d):
     b = resolve(d, "biodiversity", "CONCEPT")
     assert a.entity_type != b.entity_type
     # CONCEPT reaches ENVO and PATO like every other type; neither carries
-    # `biodiversity`, so this is a real miss rather than an unrouted type.
-    assert b.outcome is Outcome.NIL
+    # `biodiversity`, so on the primary tier this is a real miss rather than an
+    # unrouted type...
+    assert resolve(d, "biodiversity", "CONCEPT", tier="primary").outcome is Outcome.NIL
+    # ...and MeSH, the last resort, fills exactly this gap when it is present.
+    if "mesh" in d.present:
+        assert b.outcome is Outcome.LINKED
+        assert b.match.curie == "MESH:D044822"
+    else:
+        assert b.outcome is Outcome.NIL
 
 
 # ── 5. the genericness claim itself ──────────────────────────────

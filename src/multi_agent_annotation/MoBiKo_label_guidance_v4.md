@@ -58,6 +58,14 @@ One modifier, several nouns:
 Fixed terms that share a word: repeat the shared word in each span:  
 “antibacterial and antifungal properties” → \[antibacterial properties\], \[antifungal properties\]
 
+### Pronouns
+
+Pronouns are annotated too ("they", "it", "these", "this", "them", "their", "its"), when they refer to an entity in an **earlier** sentence. The pronoun span takes the entity type of its antecedent, and its relations inside the sentence are annotated as usual. Coreference then moves the relations onto the antecedent.  
+“They had direct effects on pollination” (they = the bats) → \[They\] `BIOTIC_ENTITY`; **They** AFFECTS pollination  
+“their abundance” (their = the bats) → \[their\] `BIOTIC_ENTITY`, \[abundance\]; **their** HAS\_PROPERTY abundance
+
+When the antecedent is in the **same** sentence, do not mark the pronoun: put the relation on the antecedent. See “Pronouns” in the relation guideline.
+
 ### Every entity takes part in a relation
 
 Every annotated entity must be linked to at least one relation. An entity with no relation is likely a false positive: remove it.

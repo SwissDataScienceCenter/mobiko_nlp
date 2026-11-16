@@ -136,6 +136,15 @@ PATO_VERSION = "v2025-05-14"
 GO_VERSION = "2026-08-05"
 ECOCORE_VERSION = "v2026-08-31"
 WDPA_VERSION = "Nov2026"
+MESH_VERSION = "2026"
+
+# MeSH types MeSH may answer for if it is ever gated rather than universal (see
+# its notes). Kept here so that switch is a one-word edit.
+MESH_GATED_TYPES = ("CONCEPT",
+                    "ABIOTIC_ENTITY", "ANTHROPOGENIC_ENTITY",
+                    "ABIOTIC_PROCESS", "BIOTIC_PROCESS", "ANTHROPOGENIC_PROCESS",
+                    "ABIOTIC_PROPERTY", "BIOTIC_PROPERTY", "ANTHROPOGENIC_PROPERTY",
+                    "SPATIAL_PROPERTY", "QUALITATIVE_PROPERTY")
 
 AUTHORITIES: Dict[str, Authority] = {
     a.key: a for a in [
@@ -286,11 +295,42 @@ AUTHORITIES: Dict[str, Authority] = {
                   "has no candidate; a GeoNames mountain also gets its GMBA entry "
                   "as a crosswalk (resolve_corpus).",
         ),
+        Authority(
+            key="mesh",
+            universal=True,
+            name="Medical Subject Headings (NLM), descriptors",
+            url=f"https://nlmpubs.nlm.nih.gov/projects/mesh/MESH_FILES/xmlmesh/desc{MESH_VERSION}.gz",
+            version=MESH_VERSION,
+            fmt="mesh_xml",
+            group="mesh",
+            # NLM serves the .gz with Content-Encoding: gzip, so the download
+            # arrives decompressed; the snapshot is the XML itself.
+            filename=f"desc{MESH_VERSION}.xml",
+            serves=MESH_GATED_TYPES,
+            licence="NLM Terms and Conditions (free use; acknowledge NLM as the "
+                    "source, state that the data were modified, no implied NLM "
+                    "endorsement): https://www.nlm.nih.gov/databases/download/"
+                    "terms_and_conditions.html",
+            size_hint="~17 MB on the wire, ~313 MB as XML",
+            notes="Descriptors only (no supplementary concepts), and only those "
+                  "with a tree number outside B (Organisms, GBIF's job), Z "
+                  "(Geographicals, GeoNames/GMBA/WDPA's job) and V, M, F, L, H02 "
+                  "(measured to produce only wrong links on this corpus; see "
+                  "compile_db.MESH_EXCLUDED_BRANCHES). Fills concepts the "
+                  "OBO ontologies lack: Biodiversity, Altitude, Climate Change, "
+                  "Ecosystem. A FALLBACK (match.FALLBACK_SOURCES): consulted only "
+                  "when no other authority has a candidate, because the matcher "
+                  "marks a mention answered by two authorities as ambiguous, so an "
+                  "equal MeSH would have unlinked every term it shares with ENVO "
+                  "or PATO. Terms of a descriptor's preferred concept are exact "
+                  "synonyms; its other concepts carry NLM's own NRW/BRD/REL "
+                  "relation as narrow/broad/related, which are never matched.",
+        ),
     ]
 }
 
 # Small enough to fetch without asking; see the module docstring on ordering.
-SMALL_KEYS = ("envo", "pato", "go_bp", "ecocore")
+SMALL_KEYS = ("envo", "pato", "go_bp", "ecocore", "mesh")
 
 # group -> the authority keys compiled into it
 GROUPS: Dict[str, tuple] = {
@@ -299,6 +339,7 @@ GROUPS: Dict[str, tuple] = {
     "geonames": ("geonames",),
     "wdpa": ("wdpa",),
     "gmba": ("gmba",),
+    "mesh": ("mesh",),
 }
 # wdpa is small but opt-in for its licence: it may not be redistributed.
 LARGE_KEYS = ("gbif", "geonames", "wdpa", "gmba")

@@ -923,8 +923,11 @@ def _restore_re_progress(model: Dict, keys: List[Tuple],
         stats["edited"] += sum(1 for sp in merge.spans if sp.get("edited_by"))
         for sp in merge.spans:
             _remember_entity_type(sp.get("type", ""))
+        # Restored work is the annotator's: an empty relation list here means
+        # they rejected every triplet, so the file must not refill it.
+        st.session_state.setdefault("re_rel_seeded", set()).add(key)
+        rel_store[key] = merge.relations
         if merge.relations:
-            rel_store[key] = merge.relations
             stats["relations"] += len(merge.relations)
             stats["sentences"] += 1
             # Properties typed in an earlier session have to be selectable
@@ -1058,11 +1061,21 @@ def _init_rel_state(keys: List[Tuple], model: Optional[Dict] = None,
     e1_uid/e2_uid can name a span that no longer exists under that id, and the
     triplet would render with both arguments blank. It must therefore run AFTER
     _init_ent_state.
+
+    Each sentence is seeded at most once per (file, annotator) load, and never
+    when its work was restored: this runs on every rerun, and seeding whenever
+    the list is empty brought the model's triplets back as soon as an annotator
+    deleted the last one — including on reload of a confirmed sentence whose
+    triplets were all rejected.
     """
     if "rel_gold" not in st.session_state:
         st.session_state.rel_gold = {k: [] for k in keys}
+    done = st.session_state.setdefault("re_rel_seeded", set())
     for k in keys:
         st.session_state.rel_gold.setdefault(k, [])
+        if k in done:
+            continue
+        done.add(k)
         if not seed_from_file or model is None or st.session_state.rel_gold[k]:
             continue
         seeded = _seed_relations(model, k)
@@ -2784,6 +2797,7 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
     if st.session_state.get("re_loaded_pair") != load_pair:
         st.session_state.re_loaded_pair = load_pair
         st.session_state.rel_gold = {}
+        st.session_state.re_rel_seeded = set()
         st.session_state.ent_gold = {}
         st.session_state.re_comments = {}
         for flag in SENTENCE_FLAGS:

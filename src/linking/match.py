@@ -109,8 +109,24 @@ INDIVIDUAL_SOURCES = frozenset({"geonames", "wdpa", "gmba"})
 # protected area named in both GeoNames and WDPA is one place, not two rival
 # claims, so the cross-authority rule must not make it ambiguous: GeoNames
 # answers, and WDPA fills its gaps (Kilimanjaro National Park).
+#
+# MeSH falls back to EVERY other authority ("*"): it is a biomedical vocabulary
+# that shares many general terms with ENVO and PATO (forests, temperature), and
+# without this each of those would become a two-authority tie and lose its link.
 FALLBACK_SOURCES: Dict[str, tuple] = {"wdpa": ("geonames", "gmba"),
-                                       "gmba": ("geonames",)}
+                                       "gmba": ("geonames",),
+                                       "mesh": ("*",)}
+ANY_OTHER_SOURCE = "*"
+
+# Sources consulted in a second tier of their own (``resolve(..., tier=...)``).
+# The per-lookup fallback above is not enough for MeSH: resolve_corpus tries the
+# span, then its abbreviation expansion, concept_text and singular, each only on
+# NIL, and MeSH lists plurals ENVO does not ("Soils", "Seasons"). Matching
+# "soils" in MeSH at the first step meant the singular never reached ENVO's
+# `soil`, and the whole soil/soils cluster moved to MeSH (30 links on
+# second_iteration). So the whole chain runs on the primary tier first.
+LAST_RESORT_SOURCES = frozenset({"mesh"})
+TIERS = ("all", "primary", "last_resort")
 
 # WDPA lists one area under several designations (the national park and the
 # World Heritage site of the same name); the national record is preferred.
@@ -181,7 +197,7 @@ def _has_proper_name_token(text: str) -> bool:
 
 def resolve(dictionary: Dictionary, text: str, entity_types,
             scopes: Sequence[str] = CONFIDENT_SCOPES,
-            limit: int = CANDIDATE_CAP) -> Resolution:
+            limit: int = CANDIDATE_CAP, tier: str = "all") -> Resolution:
     """Resolve one mention.
 
     ``text`` must be the mention's SURFACE form, exactly as it appears in the
@@ -217,6 +233,16 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
     sources = sorted({s for t in types for s in dictionary.sources_for(t)})
     norm = normalize_key(text)
     label = "|".join(sorted(set(types)))
+    if tier not in TIERS:
+        raise ValueError(f"tier must be one of {TIERS}, not {tier!r}")
+    if tier != "all":
+        routed = bool(sources)
+        sources = [s for s in sources
+                   if (s in LAST_RESORT_SOURCES) == (tier == "last_resort")]
+        if routed and not sources:
+            # The type is routable, just not in this tier: a miss, not UNROUTED.
+            return Resolution(text, norm, label, Outcome.NIL,
+                              reason=f"no {tier} authority serves this entity type")
 
     if not sources:
         return Resolution(text, norm, label, Outcome.UNROUTED,
@@ -238,7 +264,9 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
     distinct = list(by_uri.values())
     answering = {m.source for m in distinct}
     dropped = {s for s, primaries in FALLBACK_SOURCES.items()
-               if s in answering and answering & set(primaries)}
+               if s in answering
+               and (answering & set(primaries)
+                    or (ANY_OTHER_SOURCE in primaries and answering - {s}))}
     if dropped:
         distinct = [m for m in distinct if m.source not in dropped]
 

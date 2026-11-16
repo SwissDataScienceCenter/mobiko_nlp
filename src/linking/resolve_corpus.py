@@ -137,7 +137,7 @@ CLUSTERED_OUTCOMES = (Outcome.NIL, Outcome.UNROUTED)
 
 
 @lru_cache(maxsize=500_000)
-def resolve(dictionary, text: str, entity_type: str):
+def resolve(dictionary, text: str, entity_type: str, tier: str = "all"):
     """``match.resolve``, once per (text, type) in a run.
 
     The answer depends only on these and the dictionary, and most mentions
@@ -145,7 +145,7 @@ def resolve(dictionary, text: str, entity_type: str):
     second_iteration, fewer as the corpus grows. Results are never modified
     after they are returned, so rows can share one.
     """
-    return _resolve_uncached(dictionary, text, entity_type)
+    return _resolve_uncached(dictionary, text, entity_type, tier=tier)
 
 
 def _synthetic_uid(doc_id: str, sent_i: int, start, end, text: str) -> str:
@@ -316,7 +316,7 @@ def iter_spans(path: Path) -> Iterator[dict]:
                 }
 
 
-def _try_abbreviation(dictionary, sp: dict, nil_result):
+def _try_abbreviation(dictionary, sp: dict, nil_result, tier: str = "all"):
     """The mention with place-name abbreviations written out, tried on NIL.
 
     "Mt. Kilimanjaro" matched nothing while "Mount Kilimanjaro" grounded to
@@ -330,13 +330,13 @@ def _try_abbreviation(dictionary, sp: dict, nil_result):
     alt = expand_abbreviations(sp["canonical_text"])
     if not alt:
         return nil_result, sp
-    res = resolve(dictionary, alt, sp["entity_type"])
+    res = resolve(dictionary, alt, sp["entity_type"], tier)
     if res.outcome is not Outcome.LINKED:
         return nil_result, sp
     return res, {**sp, "canonical_text": alt, "concept_source": "abbreviation"}
 
 
-def _try_concept_text(dictionary, sp: dict, nil_result):
+def _try_concept_text(dictionary, sp: dict, nil_result, tier: str = "all"):
     """The annotator's value, tried when the span as written matched nothing.
 
     **This is not about distrusting the value.** `concept_text` is sound: of the
@@ -373,7 +373,7 @@ def _try_concept_text(dictionary, sp: dict, nil_result):
     alt = sp.get("_concept")
     if not alt or alt == sp["canonical_text"]:
         return nil_result, sp
-    res = resolve(dictionary, alt, sp["entity_type"])
+    res = resolve(dictionary, alt, sp["entity_type"], tier)
     if res.outcome is not Outcome.LINKED:
         return nil_result, sp
     scope = sp.get("concept_text_scope") or "external"
@@ -381,7 +381,7 @@ def _try_concept_text(dictionary, sp: dict, nil_result):
                  "concept_source": f"concept_text:{scope}"}
 
 
-def _try_singular(dictionary, sp: dict, nil_result):
+def _try_singular(dictionary, sp: dict, nil_result, tier: str = "all"):
     """One more attempt at a mention nothing matched, using its singular.
 
     Third in the canonical-form precedence, after `concept_text` and the
@@ -402,7 +402,7 @@ def _try_singular(dictionary, sp: dict, nil_result):
     alt_text = singular_form(sp["canonical_text"])
     if not alt_text:
         return nil_result, sp
-    alt = resolve(dictionary, alt_text, sp["entity_type"])
+    alt = resolve(dictionary, alt_text, sp["entity_type"], tier)
     if alt.outcome is not Outcome.LINKED:
         return nil_result, sp
     return alt, {**sp, "canonical_text": alt_text, "concept_source": "singular"}
@@ -580,16 +580,28 @@ def main(argv: List[str] | None = None) -> int:
             # written out; then the annotator's concept_text; then the singular. Each later step is reached only when the one
             # before it matched nothing, and each accepts only a LINK, so a
             # fallback can add grounding but never take an answer away.
-            r = resolve(d, sp["canonical_text"], sp["entity_type"])
-            if r.outcome is Outcome.NIL and not args.no_abbreviations:
-                r, sp = _try_abbreviation(d, sp, r)
-                n_abbrev += int(sp["concept_source"] == "abbreviation")
-            if r.outcome is Outcome.NIL:
-                r, sp = _try_concept_text(d, sp, r)
-                n_concept += int(sp["concept_source"].startswith("concept_text:"))
-            if r.outcome is Outcome.NIL and not args.no_singular:
-                r, sp = _try_singular(d, sp, r)
-                n_singular += int(sp["concept_source"] == "singular")
+            # The chain runs on the primary tier, then — for a mention still NIL
+            # — once more on the last-resort tier (MeSH), whose answer is taken
+            # only when it is a LINK. See match.LAST_RESORT_SOURCES.
+            first = sp
+            for tier in ("primary", "last_resort"):
+                sp = first
+                r = resolve(d, sp["canonical_text"], sp["entity_type"], tier)
+                if r.outcome is Outcome.NIL and not args.no_abbreviations:
+                    r, sp = _try_abbreviation(d, sp, r, tier)
+                if r.outcome is Outcome.NIL:
+                    r, sp = _try_concept_text(d, sp, r, tier)
+                if r.outcome is Outcome.NIL and not args.no_singular:
+                    r, sp = _try_singular(d, sp, r, tier)
+                if tier == "primary":
+                    primary = (r, sp)
+                    if r.outcome is not Outcome.NIL:
+                        break
+                elif r.outcome is not Outcome.LINKED:
+                    r, sp = primary
+            n_abbrev += int(sp["concept_source"] == "abbreviation")
+            n_concept += int(sp["concept_source"].startswith("concept_text:"))
+            n_singular += int(sp["concept_source"] == "singular")
             concept_stats[sp["concept_source"]] += 1
             stats[r.outcome.value] += 1
             rows.append({**sp, "_res": r})
