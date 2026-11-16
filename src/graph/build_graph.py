@@ -195,6 +195,8 @@ _GEONAMES_URI = re.compile(r"geonames\.org/(\d+)")
 _WDPA_URI = re.compile(r"protectedplanet\.net/(\d+)")
 _GMBA_URI = re.compile(r"^urn:gmba:v2:(\d+)$")
 _MESH_URI = re.compile(r"id\.nlm\.nih\.gov/mesh/([A-Z]\d+)$")
+_ENVTHES_URI = re.compile(r"vocabs\.lter-europe\.net/EnvThes/([^/]+)$")
+_AGROVOC_URI = re.compile(r"aims\.fao\.org/aos/agrovoc/(c_[0-9a-z]+)$")
 
 
 def curie(uri: Optional[str]) -> Optional[str]:
@@ -209,7 +211,8 @@ def curie(uri: Optional[str]) -> Optional[str]:
         return None
     for rx, prefix in ((_GBIF_URI, "gbif"), (_GEONAMES_URI, "geonames"),
                        (_WDPA_URI, "wdpa"), (_GMBA_URI, "gmba"),
-                       (_MESH_URI, "MESH")):
+                       (_MESH_URI, "MESH"), (_ENVTHES_URI, "EnvThes"),
+                       (_AGROVOC_URI, "AGROVOC")):
         m = rx.search(uri)
         if m:
             return f"{prefix}:{m.group(1)}"

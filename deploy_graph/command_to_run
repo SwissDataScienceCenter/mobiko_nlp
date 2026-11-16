@@ -2,4 +2,4 @@
 #   openssl passwd -apr1
 # No --command override: the image's own entrypoint writes the auth file and
 # starts nginx, so basic auth cannot be bypassed from the submit command.
-runai inference submit graph-viewer -p mobiko-anisia -i docker.io/askinkaty/graph-viewer:1.9 --serving-port=8000 -e GRAPH_VIEWER_USER=mobiko -e 'GRAPH_VIEWER_PASSWORD_HASH=<paste hash here>'
+runai inference submit graph-viewer -p mobiko-anisia -i docker.io/askinkaty/graph-viewer:2.2 --serving-port=8000 -e GRAPH_VIEWER_USER=mobiko -e 'GRAPH_VIEWER_PASSWORD_HASH=<paste hash here>'

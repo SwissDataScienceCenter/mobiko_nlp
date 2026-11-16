@@ -110,23 +110,34 @@ INDIVIDUAL_SOURCES = frozenset({"geonames", "wdpa", "gmba"})
 # claims, so the cross-authority rule must not make it ambiguous: GeoNames
 # answers, and WDPA fills its gaps (Kilimanjaro National Park).
 #
-# MeSH falls back to EVERY other authority ("*"): it is a biomedical vocabulary
-# that shares many general terms with ENVO and PATO (forests, temperature), and
-# without this each of those would become a two-authority tie and lose its link.
 FALLBACK_SOURCES: Dict[str, tuple] = {"wdpa": ("geonames", "gmba"),
-                                       "gmba": ("geonames",),
-                                       "mesh": ("*",)}
-ANY_OTHER_SOURCE = "*"
+                                       "gmba": ("geonames",)}
 
-# Sources consulted in a second tier of their own (``resolve(..., tier=...)``).
-# The per-lookup fallback above is not enough for MeSH: resolve_corpus tries the
-# span, then its abbreviation expansion, concept_text and singular, each only on
-# NIL, and MeSH lists plurals ENVO does not ("Soils", "Seasons"). Matching
-# "soils" in MeSH at the first step meant the singular never reached ENVO's
-# `soil`, and the whole soil/soils cluster moved to MeSH (30 links on
-# second_iteration). So the whole chain runs on the primary tier first.
-LAST_RESORT_SOURCES = frozenset({"mesh"})
-TIERS = ("all", "primary", "last_resort")
+# Tiers of authorities, consulted in this order (``resolve(..., tier=...)``).
+# A later tier is asked only about mentions every earlier tier left NIL, and
+# resolve_corpus accepts only a LINK from it. Keyed by artifact GROUP, not by
+# source: the extension ontologies carry copies of PATO, GO and NCBITaxon terms,
+# which must not join the primary tier, and the PO terms ENVO inlines stay
+# primary as before.
+#
+# Why tiers rather than adding the vocabularies alongside ENVO: a mention two
+# authorities answer is AMBIGUOUS (step 4 above), and these overlap ENVO, PATO
+# and each other heavily — EnvThes maps most of its concepts to AGROVOC. Why
+# whole-chain tiers rather than a per-lookup fallback: resolve_corpus tries the
+# span, its abbreviation expansion, concept_text and singular, each only on NIL,
+# and a later vocabulary that lists the plural ("Soils" in MeSH) would answer
+# at the first step, before the singular reaches ENVO's `soil` (30 links moved
+# on second_iteration when MeSH was first added).
+TIER_ORDER = ("primary", "extensions", "envthes", "agrovoc", "mesh")
+GROUP_TIERS: Dict[str, str] = {"extensions": "extensions", "envthes": "envthes",
+                               "agrovoc": "agrovoc", "mesh": "mesh"}
+# Kept for callers and tests written before there were more than two tiers.
+TIER_ALIASES = {"last_resort": "mesh"}
+TIERS = ("all",) + TIER_ORDER
+
+
+def tier_of(group: str) -> str:
+    return GROUP_TIERS.get(group, "primary")
 
 # WDPA lists one area under several designations (the national park and the
 # World Heritage site of the same name); the national record is preferred.
@@ -233,16 +244,9 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
     sources = sorted({s for t in types for s in dictionary.sources_for(t)})
     norm = normalize_key(text)
     label = "|".join(sorted(set(types)))
+    tier = TIER_ALIASES.get(tier, tier)
     if tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS}, not {tier!r}")
-    if tier != "all":
-        routed = bool(sources)
-        sources = [s for s in sources
-                   if (s in LAST_RESORT_SOURCES) == (tier == "last_resort")]
-        if routed and not sources:
-            # The type is routable, just not in this tier: a miss, not UNROUTED.
-            return Resolution(text, norm, label, Outcome.NIL,
-                              reason=f"no {tier} authority serves this entity type")
 
     if not sources:
         return Resolution(text, norm, label, Outcome.UNROUTED,
@@ -251,9 +255,17 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
         return Resolution(text, norm, label, Outcome.NIL, reason="empty after normalisation")
 
     candidates = dictionary.lookup(norm, sources, scopes, limit=limit)
+    if tier != "all":
+        candidates = [m for m in candidates if tier_of(m.group) == tier]
+    elif candidates:
+        # One call over every tier: only the earliest tier that answers counts.
+        first = min(TIER_ORDER.index(tier_of(m.group)) for m in candidates)
+        candidates = [m for m in candidates
+                      if TIER_ORDER.index(tier_of(m.group)) == first]
     if not candidates:
         return Resolution(text, norm, label, Outcome.NIL,
-                          reason=f"no match in {','.join(sources)}")
+                          reason=f"no match in {','.join(sources)}"
+                                 + ("" if tier == "all" else f" (tier {tier})"))
 
     # One concept may be reached by several aliases; keep its strongest.
     by_uri: Dict[str, Match] = {}
@@ -264,9 +276,7 @@ def resolve(dictionary: Dictionary, text: str, entity_types,
     distinct = list(by_uri.values())
     answering = {m.source for m in distinct}
     dropped = {s for s, primaries in FALLBACK_SOURCES.items()
-               if s in answering
-               and (answering & set(primaries)
-                    or (ANY_OTHER_SOURCE in primaries and answering - {s}))}
+               if s in answering and answering & set(primaries)}
     if dropped:
         distinct = [m for m in distinct if m.source not in dropped]
 

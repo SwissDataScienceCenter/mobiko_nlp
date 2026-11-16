@@ -363,16 +363,18 @@ def test_the_singular_fallback_only_ever_adds_grounding(tmp_path):
     off, on = run("--no-singular"), run()
     assert off.keys() == on.keys(), "the fallback must not add or drop rows"
 
-    # One sanctioned move: without the singular, `soils` can only reach MeSH
-    # (the last-resort tier, which lists the plural); with it, the primary tier
-    # finds ENVO's `soil` first. Leaving a last-resort link for a primary one
-    # is the tier order working, not the fallback taking an answer away.
-    def last_resort(r):
-        return "id.nlm.nih.gov/mesh/" in (r["authority_uri"] or "")
+    # One sanctioned move: without the singular, `soils` can only reach a later
+    # tier that lists the plural (MeSH "Soils"); with it, an earlier tier finds
+    # ENVO's `soil` first. Moving to an EARLIER tier's link is the tier order
+    # working, not the fallback taking an answer away.
+    from src.linking.match import TIER_ORDER
+    def tier(r):
+        t = r.get("authority_tier")
+        return TIER_ORDER.index(t) if t in TIER_ORDER else None
     moved = [k for k, n in on.items()
              if off[k]["entity_id"] != n["entity_id"] and off[k]["authority_uri"]
-             and not (last_resort(off[k]) and n["authority_uri"]
-                      and not last_resort(n))]
+             and not (tier(off[k]) is not None and tier(n) is not None
+                      and tier(n) < tier(off[k]))]
     assert not moved, f"{len(moved)} mentions were moved to a different entity"
 
     grounded_off = {k for k, r in off.items() if r["authority_uri"]}

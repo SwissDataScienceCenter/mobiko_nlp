@@ -35,7 +35,15 @@ import pytest
 
 from src.linking.authorities.registry import artifact_path
 from src.linking.dictionary import Dictionary
-from src.linking.match import Outcome, resolve
+from functools import partial
+
+from src.linking.match import Outcome, tier_of
+from src.linking.match import resolve as resolve_all_tiers
+
+# These rules (gating, rank, scope, NIL vs UNROUTED) are about the core
+# authorities, so they are pinned on the primary tier; the vocabularies consulted
+# after it (MeSH, EnvThes, AGROVOC, ...) have their own tests.
+resolve = partial(resolve_all_tiers, tier="primary")
 from src.linking import wordnet_guard
 
 pytestmark = pytest.mark.skipif(
@@ -220,13 +228,13 @@ def test_same_string_under_two_types_is_two_entities(d):
     # CONCEPT reaches ENVO and PATO like every other type; neither carries
     # `biodiversity`, so on the primary tier this is a real miss rather than an
     # unrouted type...
-    assert resolve(d, "biodiversity", "CONCEPT", tier="primary").outcome is Outcome.NIL
-    # ...and MeSH, the last resort, fills exactly this gap when it is present.
-    if "mesh" in d.present:
-        assert b.outcome is Outcome.LINKED
-        assert b.match.curie == "MESH:D044822"
-    else:
-        assert b.outcome is Outcome.NIL
+    assert b.outcome is Outcome.NIL
+    # ...and a later-tier vocabulary (EnvThes, MeSH) fills exactly this gap
+    # when one is present.
+    later = resolve_all_tiers(d, "biodiversity", "CONCEPT")
+    if set(d.present) & {"envthes", "mesh"}:
+        assert later.outcome is Outcome.LINKED
+        assert tier_of(later.match.group) != "primary"
 
 
 # ── 5. the genericness claim itself ──────────────────────────────

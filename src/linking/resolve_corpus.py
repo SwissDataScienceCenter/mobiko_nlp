@@ -106,7 +106,7 @@ from src.linking.cluster import (build_clusters, content_key, entity_id,
                                  singular_form, split_entity_type, surface_key)
 from src.linking.dictionary import Dictionary
 from src.linking.split_spans import SpanSplitter, may_split
-from src.linking.match import Outcome
+from src.linking.match import TIER_ORDER, Outcome, tier_of
 from src.linking.match import resolve as _resolve_uncached
 from src.linking import wordnet_guard
 from src.linking.mention_norm import NORMALIZER_VERSION, expand_abbreviations, normalize_key
@@ -581,10 +581,10 @@ def main(argv: List[str] | None = None) -> int:
             # before it matched nothing, and each accepts only a LINK, so a
             # fallback can add grounding but never take an answer away.
             # The chain runs on the primary tier, then — for a mention still NIL
-            # — once more on the last-resort tier (MeSH), whose answer is taken
-            # only when it is a LINK. See match.LAST_RESORT_SOURCES.
+            # — once per later tier, in order, taking a later tier's answer only
+            # when it is a LINK. See match.TIER_ORDER.
             first = sp
-            for tier in ("primary", "last_resort"):
+            for tier in TIER_ORDER:
                 sp = first
                 r = resolve(d, sp["canonical_text"], sp["entity_type"], tier)
                 if r.outcome is Outcome.NIL and not args.no_abbreviations:
@@ -597,7 +597,9 @@ def main(argv: List[str] | None = None) -> int:
                     primary = (r, sp)
                     if r.outcome is not Outcome.NIL:
                         break
-                elif r.outcome is not Outcome.LINKED:
+                elif r.outcome is Outcome.LINKED:
+                    break
+                else:
                     r, sp = primary
             n_abbrev += int(sp["concept_source"] == "abbreviation")
             n_concept += int(sp["concept_source"].startswith("concept_text:"))
@@ -633,6 +635,7 @@ def main(argv: List[str] | None = None) -> int:
     comp_key: Dict[object, tuple] = {}
     comp_uris: Dict[object, set] = defaultdict(set)
     comp_keys: Dict[object, set] = defaultdict(set)
+    uri_tier: Dict[str, int] = {}
     for r in rows:
         if r["_sig"] is None:
             continue
@@ -640,10 +643,15 @@ def main(argv: List[str] | None = None) -> int:
         comp_keys[c].add(r["_sig"][1])
         if r["_res"].outcome is Outcome.LINKED:
             comp_uris[c].add(r["_res"].match.uri)
+            rank = TIER_ORDER.index(tier_of(r["_res"].match.group))
+            uri_tier[r["_res"].match.uri] = min(rank, uri_tier.get(r["_res"].match.uri, rank))
     for c, keys in comp_keys.items():
         comp_key[c] = min(keys)
         if comp_uris.get(c):
-            comp_uri[c] = min(comp_uris[c])
+            # Earliest tier first, then the smallest URI: `temperature` (PATO)
+            # and `temperatures` (MeSH, a later tier) are one entity, and plain
+            # min() named it after MeSH because "http://id.nlm..." sorts first.
+            comp_uri[c] = min(comp_uris[c], key=lambda u: (uri_tier.get(u, 0), u))
 
     def _entity_of(row) -> Optional[str]:
         if row["_sig"] is None:
@@ -750,6 +758,10 @@ def main(argv: List[str] | None = None) -> int:
                 "entity_id": eid,
                 "entity_aliases": _aliases_of(r) if eid else None,
                 "authority_uri": authority_uri,
+                # The tier of authority_uri (match.TIER_ORDER): "primary" for the
+                # core authorities, else the vocabulary consulted after them.
+                "authority_tier": (TIER_ORDER[uri_tier[authority_uri]]
+                                   if authority_uri in uri_tier else None),
                 "entity_label": res.match.label if res.match else (
                     clusters[eid].label if eid and eid in clusters else None),
                 "entity_source": source,

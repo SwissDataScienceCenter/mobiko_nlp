@@ -137,6 +137,11 @@ GO_VERSION = "2026-08-05"
 ECOCORE_VERSION = "v2026-08-31"
 WDPA_VERSION = "Nov2026"
 MESH_VERSION = "2026"
+PCO_VERSION = "2021-05-03"        # last release; the repo has had none since
+PO_VERSION = "v2026-01-09"
+FLOPO_VERSION = "v2026-11-15"
+PPO_VERSION = "v2026-05-05-1"
+ENVTHES_VERSION = "v5.0.16"
 
 # MeSH types MeSH may answer for if it is ever gated rather than universal (see
 # its notes). Kept here so that switch is a one-word edit.
@@ -326,11 +331,110 @@ AUTHORITIES: Dict[str, Authority] = {
                   "synonyms; its other concepts carry NLM's own NRW/BRD/REL "
                   "relation as narrow/broad/related, which are never matched.",
         ),
+        Authority(
+            key="pco",
+            universal=True,
+            name="Population and Community Ontology",
+            url=f"https://raw.githubusercontent.com/PopulationAndCommunityOntology/pco/{PCO_VERSION}/pco.owl",
+            version=PCO_VERSION,
+            fmt="obo_owl",
+            group="extensions",
+            filename="pco.owl",
+            serves=("BIOTIC_ENTITY", "BIOTIC_PROPERTY", "BIOTIC_PROCESS"),
+            licence="CC0 1.0 (declared in the release)",
+            size_hint="~1 MB",
+            notes="Populations, communities and their qualities. Tier 'extensions' "
+                  "(match.GROUP_TIERS): consulted after the core ontologies.",
+        ),
+        Authority(
+            key="po",
+            universal=True,
+            name="Plant Ontology",
+            url=f"https://raw.githubusercontent.com/Planteome/plant-ontology/{PO_VERSION}/po.owl",
+            version=PO_VERSION,
+            fmt="obo_owl",
+            group="extensions",
+            filename="po.owl",
+            serves=("BIOTIC_ENTITY",),
+            licence="CC BY 4.0",
+            size_hint="~10 MB",
+            notes="Plant anatomy and development stages (bark, trunk, leaf). ENVO "
+                  "already inlines some PO terms; those keep their PO URI, so the "
+                  "two copies are one concept, not a tie.",
+        ),
+        Authority(
+            key="flopo",
+            universal=True,
+            name="Flora Phenotype Ontology",
+            url=f"https://github.com/flora-phenotype-ontology/flopoontology/releases/download/{FLOPO_VERSION}/flopo.owl",
+            version=FLOPO_VERSION,
+            fmt="obo_owl",
+            group="extensions",
+            filename="flopo.owl",
+            serves=("BIOTIC_PROPERTY",),
+            licence="CC0 1.0 (declared in the release)",
+            size_hint="~40 MB",
+            notes="Plant traits from floras. Released almost daily, so the pin "
+                  "matters more here than anywhere else.",
+        ),
+        Authority(
+            key="ppo",
+            universal=True,
+            name="Plant Phenology Ontology",
+            url=f"https://raw.githubusercontent.com/PlantPhenoOntology/ppo/{PPO_VERSION}/ppo.owl",
+            version=PPO_VERSION,
+            fmt="obo_owl",
+            group="extensions",
+            filename="ppo.owl",
+            serves=("BIOTIC_PROCESS", "BIOTIC_PROPERTY"),
+            licence="unspecified (the release declares ppo.owl#Unspecified); "
+                    "ask the maintainers before redistributing",
+            size_hint="~1 MB",
+            notes="Flowering, fruiting, leaf-out as observable plant traits.",
+        ),
+        Authority(
+            key="envthes",
+            universal=True,
+            name="EnvThes (LTER-Europe environmental thesaurus)",
+            url=f"https://raw.githubusercontent.com/LTER-Europe/EnvThes/{ENVTHES_VERSION}/EnvThes.csv",
+            version=ENVTHES_VERSION,
+            fmt="envthes_csv",
+            group="envthes",
+            filename=f"EnvThes-{ENVTHES_VERSION}.csv",
+            serves=("ABIOTIC_PROPERTY", "BIOTIC_PROPERTY", "ABIOTIC_PROCESS",
+                    "BIOTIC_PROCESS"),
+            licence="CC BY 4.0",
+            size_hint="~2 MB",
+            notes="Ecological measurement and monitoring terms (DEIMS-SDR keywords). "
+                  "Read from the repository's CSV export, which is the TTL in table "
+                  "form, so no RDF parser is needed. Concepts with "
+                  "dct:isReplacedBy are obsolete. Tier 'envthes'.",
+        ),
+        Authority(
+            key="agrovoc",
+            universal=True,
+            name="AGROVOC (FAO)",
+            url="https://agrovoc.fao.org/latestAgrovoc/agrovoc_core.nt.zip",
+            version="current",
+            fmt="skos_nt_zip",
+            group="agrovoc",
+            filename="agrovoc_core.nt.zip",
+            serves=("ANTHROPOGENIC_ENTITY", "ANTHROPOGENIC_PROCESS",
+                    "ANTHROPOGENIC_PROPERTY", "ABIOTIC_ENTITY", "BIOTIC_PROPERTY"),
+            licence="CC BY 4.0 (FAO)",
+            size_hint="~74 MB zipped",
+            notes="Agriculture, land use, forestry, fisheries. English labels only. "
+                  "FAO publishes no dated URL, so the snapshot hash is the version. "
+                  "Tier 'agrovoc', after EnvThes: EnvThes maps many of its concepts "
+                  "to AGROVOC, and the two answering together would otherwise be "
+                  "a tie.",
+        ),
     ]
 }
 
 # Small enough to fetch without asking; see the module docstring on ordering.
-SMALL_KEYS = ("envo", "pato", "go_bp", "ecocore", "mesh")
+SMALL_KEYS = ("envo", "pato", "go_bp", "ecocore", "mesh", "pco", "po", "flopo",
+              "ppo", "envthes", "agrovoc")
 
 # group -> the authority keys compiled into it
 GROUPS: Dict[str, tuple] = {
@@ -340,6 +444,9 @@ GROUPS: Dict[str, tuple] = {
     "wdpa": ("wdpa",),
     "gmba": ("gmba",),
     "mesh": ("mesh",),
+    "extensions": ("pco", "po", "flopo", "ppo"),
+    "envthes": ("envthes",),
+    "agrovoc": ("agrovoc",),
 }
 # wdpa is small but opt-in for its licence: it may not be redistributed.
 LARGE_KEYS = ("gbif", "geonames", "wdpa", "gmba")

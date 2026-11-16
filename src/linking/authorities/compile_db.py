@@ -70,7 +70,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from src.linking.authorities.registry import (
     AUTHORITIES, GROUPS, UNIVERSAL_TYPE, Authority, artifact_path, file_sha256,
@@ -119,6 +119,48 @@ OBO_SCOPE_CORRECTIONS = {
     (f"{_OBO_PREFIX}ENVO_00000264", "mountains"): "related",
     (f"{_OBO_PREFIX}ENVO_00000081", "mountains"): "exact",
 }
+
+# ── Blocked aliases (later-tier vocabularies only) ──────────────
+#
+# Names a later-tier vocabulary lists but that must not be matched, reviewed on
+# the DeepSeek second_iteration run (2026-11-16). Left out at compile time, so
+# the concept stays and only the name stops reaching it. Two kinds:
+#
+#   * wrong mappings — a synonym that means something else in our papers;
+#   * generic words — entries the thesauri carry ("results", "total") that name
+#     nothing in particular in running text, so a link is noise, not grounding.
+#
+# Keyed by source; "*" applies to every later-tier source. The core ontologies
+# (ENVO, PATO, GO, ECOCORE) are not affected: their scope errors go in
+# OBO_SCOPE_CORRECTIONS. Singular and plural are listed separately because the
+# matcher tries both.
+_GENERIC_WORDS = {
+    "result", "results", "effect", "effects", "factor", "factors", "information",
+    "group", "groups", "feature", "features", "inclusion", "strategy",
+    "strategies", "total", "maximum", "minimum", "level", "levels", "direct",
+    "specific", "primary", "effective", "elevated", "saturated", "limitation",
+    "limitations", "constraint", "constraints", "annual", "availability", "base", "net", "collection",
+    "collections", "space", "pattern", "patterns",
+}
+ALIAS_BLOCKLIST: Dict[str, frozenset] = {
+    "*": frozenset(_GENERIC_WORDS),
+    "envthes": frozenset({
+        "medium",                       # altLabel of "matrix"
+        "sample", "samples",            # altLabel of "sampling theory"
+        "minute",                       # the unit "min"; text uses "minute" = tiny
+        "species accumulation curve",   # a different curve from species-area
+    }),
+    "agrovoc": frozenset({"twig", "twigs"}),          # altLabel of "spurs"
+    "pco": frozenset({"taxonomic group"}),            # exact synonym of "species"
+}
+LATER_TIER_GROUPS = frozenset({"extensions", "envthes", "agrovoc", "mesh"})
+
+
+def _blocked(group: str, source: str, norm: str) -> bool:
+    if group not in LATER_TIER_GROUPS:
+        return False
+    return norm in ALIAS_BLOCKLIST["*"] or norm in ALIAS_BLOCKLIST.get(source, ())
+
 
 # ── GBIF filters ─────────────────────────────────────────────────
 #
@@ -241,10 +283,16 @@ def stale_corrections(all_stats: dict) -> List[str]:
 def parse_obograph(auth: Authority, stats: Counter) -> Iterator[Rec]:
     with auth.path.open("r", encoding="utf-8") as fh:
         doc = json.load(fh)
-    native = auth.key.split("_", 1)[0]
+    nodes = (n for g in doc.get("graphs") or [] for n in g.get("nodes") or [])
+    yield from _obograph_records(auth, nodes, stats)
 
-    for graph in doc.get("graphs") or []:
-        for node in graph.get("nodes") or []:
+
+def _obograph_records(auth: Authority, nodes, stats: Counter) -> Iterator[Rec]:
+    """Concept and alias rows from OBO Graph nodes (JSON, or built from OWL by
+    ``parse_obo_owl`` in the same shape)."""
+    native = auth.key.split("_", 1)[0]
+    if True:
+        for node in nodes:
             stats["rows"] += 1
             if node.get("type") != "CLASS":
                 continue
@@ -547,6 +595,211 @@ def parse_gmba(auth: Authority, stats: Counter) -> Iterator[Rec]:
 
 
 
+
+# ── OBO ontologies published only as OWL (RDF/XML) ───────────────
+
+_RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+_OWL = "{http://www.w3.org/2002/07/owl#}"
+_RDFS = "{http://www.w3.org/2000/01/rdf-schema#}"
+_OBOINOWL = "{http://www.geneontology.org/formats/oboInOwl#}"
+_XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+_IAO_DEFINITION = "{http://purl.obolibrary.org/obo/}IAO_0000115"
+# The Plant Ontology writes language and scope into the synonym string:
+# "corteza (Spanish, exact)", "portion of bark tissue (exact)".
+_INLINE_SCOPE = re.compile(
+    r"^(?P<text>.*?)\s*\((?:(?P<lang>[A-Za-z][A-Za-z ]*),\s*)?"
+    r"(?:exact|narrow|broad|related)\)$")
+
+
+def _english(el) -> bool:
+    lang = el.get(_XML_LANG)
+    return not lang or lang.lower().startswith("en")
+
+
+def _owl_class_node(el) -> Optional[dict]:
+    """One top-level owl:Class as an OBO Graph node dict."""
+    uri = el.get(f"{_RDF}about")
+    if not uri:
+        return None
+    label = next((c.text for c in el.findall(f"{_RDFS}label")
+                  if c.text and _english(c)), None)
+    meta: dict = {"synonyms": []}
+    definition = next((c.text for c in el.findall(_IAO_DEFINITION) if c.text), None)
+    if definition:
+        meta["definition"] = {"val": definition}
+    deprecated = el.find(f"{_OWL}deprecated")
+    if deprecated is not None and (deprecated.text or "").strip().lower() == "true":
+        meta["deprecated"] = True
+    ns = el.find(f"{_OBOINOWL}hasOBONamespace")
+    if ns is not None and ns.text:
+        meta["basicPropertyValues"] = [{"pred": "hasOBONamespace", "val": ns.text}]
+    for pred in _SCOPE:
+        for c in el.findall(f"{_OBOINOWL}{pred}"):
+            if not c.text or not _english(c):
+                continue
+            text = c.text
+            m = _INLINE_SCOPE.match(text)
+            if m:
+                if m.group("lang") and m.group("lang").strip().lower() != "english":
+                    continue
+                text = m.group("text")
+            meta["synonyms"].append({"pred": pred, "val": text})
+    return {"id": uri, "type": "CLASS", "lbl": label, "meta": meta}
+
+
+def parse_obo_owl(auth: Authority, stats: Counter) -> Iterator[Rec]:
+    """An OBO ontology released only as RDF/XML OWL (PCO, PO, FLOPO, PPO).
+
+    Turned into OBO Graph nodes and handed to the same code as the JSON
+    releases, so synonym scopes, imports and obsoletes are treated identically.
+    Only top-level classes are read; the anonymous ones inside restrictions are
+    not concepts.
+    """
+    def nodes():
+        depth = 0
+        for event, el in ET.iterparse(str(auth.path), events=("start", "end")):
+            if event == "start":
+                depth += 1
+                continue
+            depth -= 1
+            if depth == 1:                 # a direct child of rdf:RDF
+                if el.tag == f"{_OWL}Class":
+                    node = _owl_class_node(el)
+                    if node:
+                        yield node
+                el.clear()
+    yield from _obograph_records(auth, nodes(), stats)
+
+
+# ── EnvThes (CSV export of the SKOS thesaurus) ───────────────────
+
+# Thesaurus labels shorter than this are not matched: element symbols and
+# variables ("B", "Ca", "K", "d") that only collide with stray letters in text.
+THESAURUS_MIN_LABEL = 3
+ENVTHES_MIN_ALT = THESAURUS_MIN_LABEL
+
+
+def parse_envthes_csv(auth: Authority, stats: Counter) -> Iterator[Rec]:
+    """EnvThes.csv: metadata rows, PREFIX rows, then one row per concept under
+    a header starting "Identifier". Replaced concepts (dct:isReplacedBy) are
+    obsolete — EnvThes keeps the old duplicate rows ("ferns" twice)."""
+    with auth.path.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    prefixes = {r[1]: r[2] for r in rows if r and r[0] == "PREFIX" and len(r) > 2}
+    start = next(i for i, r in enumerate(rows) if r and r[0] == "Identifier")
+    head = rows[start]
+    col = {name.split("(")[0]: i for i, name in enumerate(head)}
+
+    def expand(curie: str) -> str:
+        p, _, local = curie.partition(":")
+        return prefixes[p] + local if p in prefixes and local else curie
+
+    for r in rows[start + 1:]:
+        if not r or not r[0].strip():
+            continue
+        stats["rows"] += 1
+        get = lambda name: (r[col[name]] if name in col and col[name] < len(r) else "").strip()
+        uri = expand(r[0].strip())
+        label = normalize_display(get("skos:prefLabel@en"))
+        if not label:
+            continue
+        obsolete = bool(get("dct:isReplacedBy"))
+        local = uri.rstrip("/").rsplit("/", 1)[-1]
+        stats["concepts"] += 1
+        stats["obsolete"] += int(obsolete)
+        yield ("concept", (uri, f"EnvThes:{local}", "envthes", label,
+                           get("skos:definition@en") or None, None, int(obsolete), 1))
+        if len(normalize_key(label)) >= THESAURUS_MIN_LABEL:
+            yield ("alias", (uri, label, normalize_key(label), "label", "envthes"))
+        else:
+            stats["skipped_short_label"] += 1
+        for alt in get("skos:altLabel@en").split(","):
+            alt = normalize_display(alt)
+            if len(alt) >= ENVTHES_MIN_ALT:
+                stats["syn_exact"] += 1
+                yield ("alias", (uri, alt, normalize_key(alt), "exact", "envthes"))
+            elif alt:
+                stats["skipped_short_alt"] += 1
+
+
+# ── AGROVOC (SKOS-XL N-Triples) ──────────────────────────────────
+
+_NT = re.compile(r'^<([^>]+)> <([^>]+)> (.+) \.$')
+_SKOS = "http://www.w3.org/2004/02/skos/core#"
+_SKOSXL = "http://www.w3.org/2008/05/skos-xl#"
+_AGRONTOLOGY = "http://aims.fao.org/aos/agrontology#"
+_EN_LITERAL = re.compile(r'^"((?:[^"\\]|\\.)*)"@en$')
+
+
+def _nt_unescape(s: str) -> str:
+    return json.loads(f'"{s}"') if "\\" in s else s
+
+
+def parse_skos_nt_zip(auth: Authority, stats: Counter) -> Iterator[Rec]:
+    """AGROVOC core: concepts point at skosxl:Label nodes, which carry the text.
+
+    One pass collects concept types, the concept->label links, English label
+    literals and replacements; concepts are emitted at the end. Only English
+    labels; prefLabel is the label, altLabel an exact synonym, hiddenLabel
+    (search variants and misspellings) is not used.
+    """
+    concepts: set = set()
+    replaced: set = set()
+    excluded: set = set()             # taxa and places: GBIF's and GeoNames' job
+    links: List[Tuple[str, str, str]] = []           # (concept, label node, scope)
+    literal: Dict[str, str] = {}
+    want = {f"{_SKOSXL}prefLabel": "label", f"{_SKOSXL}altLabel": "exact"}
+    z = zipfile.ZipFile(auth.path)
+    member = next(n for n in z.namelist() if n.endswith(".nt"))
+    with z.open(member) as raw:
+        for line in io.TextIOWrapper(raw, encoding="utf-8"):
+            m = _NT.match(line.rstrip("\n"))
+            if not m:
+                continue
+            subj, pred, obj = m.groups()
+            if pred == f"{_SKOSXL}literalForm":
+                lm = _EN_LITERAL.match(obj)
+                if lm:
+                    literal[subj] = _nt_unescape(lm.group(1))
+            elif pred in want:
+                links.append((subj, obj.strip("<>"), want[pred]))
+            elif pred.endswith("22-rdf-syntax-ns#type") and obj == f"<{_SKOS}Concept>":
+                concepts.add(subj)
+            elif pred == "http://purl.org/dc/terms/isReplacedBy":
+                replaced.add(subj)
+            elif pred == f"{_AGRONTOLOGY}hasTaxonomicRank":
+                excluded.add(subj)
+            elif (pred == f"{_AGRONTOLOGY}isPartOfSubvocabulary"
+                  and obj.startswith('"Geographical')):
+                excluded.add(subj)
+    stats["rows"] = len(concepts)
+    labels: Dict[str, str] = {}
+    aliases: Dict[str, List[Tuple[str, str]]] = {}
+    for c, node, scope in links:
+        text = literal.get(node)
+        if c not in concepts or not text:
+            continue
+        if scope == "label":
+            labels[c] = normalize_display(text)
+        aliases.setdefault(c, []).append((normalize_display(text), scope))
+    stats["skipped_taxon_or_place"] = len(excluded & set(labels))
+    for c in sorted(labels):
+        if c in excluded:
+            continue
+        obsolete = c in replaced
+        stats["concepts"] += 1
+        stats["obsolete"] += int(obsolete)
+        yield ("concept", (c, f"AGROVOC:{c.rsplit('/', 1)[-1]}", "agrovoc",
+                           labels[c], None, None, int(obsolete), 1))
+        for text, scope in aliases[c]:
+            if len(normalize_key(text)) < THESAURUS_MIN_LABEL:
+                stats["skipped_short_label"] += 1
+                continue
+            stats[f"syn_{scope}"] += 1
+            yield ("alias", (c, text, normalize_key(text), scope, "agrovoc"))
+    stats["skipped_no_english_label"] = len(concepts) - len(labels)
+
+
 # ── MeSH descriptors ─────────────────────────────────────────────
 
 MESH_URI = "http://id.nlm.nih.gov/mesh/{}"
@@ -660,7 +913,9 @@ def parse_mesh(auth: Authority, stats: Counter) -> Iterator[Rec]:
 
 PARSERS = {"obograph": parse_obograph, "gbif_dwca": parse_gbif,
            "geonames_dump": parse_geonames, "wdpa_csv": parse_wdpa,
-           "gmba_dbf": parse_gmba, "mesh_xml": parse_mesh}
+           "gmba_dbf": parse_gmba, "mesh_xml": parse_mesh,
+           "obo_owl": parse_obo_owl, "envthes_csv": parse_envthes_csv,
+           "skos_nt_zip": parse_skos_nt_zip}
 
 
 # ── build ────────────────────────────────────────────────────────
@@ -701,6 +956,9 @@ def build(group: str, out: Optional[Path] = None) -> int:
                     if len(cbuf) >= BATCH:
                         _flush_concepts(conn, cbuf)
                 else:
+                    if _blocked(group, row[4], row[2]):
+                        stats["blocked_alias"] += 1
+                        continue
                     abuf.append(row)
                     if len(abuf) >= BATCH:
                         conn.executemany(
@@ -775,6 +1033,9 @@ def build(group: str, out: Optional[Path] = None) -> int:
                 {"declared": sorted(f"{u.rsplit('/', 1)[-1]}|{n}"
                                     for u, n in OBO_SCOPE_CORRECTIONS),
                  "stale": stale_corrections(all_stats)}, sort_keys=True),
+            "alias_blocklist": json.dumps(
+                {k: sorted(v) for k, v in ALIAS_BLOCKLIST.items()}, sort_keys=True)
+                if group in LATER_TIER_GROUPS else "[]",
             "n_concepts": str(n_c),
             "n_aliases": str(n_a),
             "orphan_aliases_dropped": str(orphans),
