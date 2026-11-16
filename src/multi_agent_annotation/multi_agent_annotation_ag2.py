@@ -3269,6 +3269,12 @@ class MultiAgentAnnotator:
             dependency_model=dependency_model,
             n_guideline_sections=len(guidance_sections),
             n_decision_support_sections=len(decision_support_sections),
+            # Hashed here, from the sections the prompts are built from, not
+            # read back from _GUIDELINE_SECTIONS_HASH: that global is the
+            # guideline_search index's hash, and MoBiKo has no index (it is
+            # initialised with []), so every MoBiKo record from 2026-11-13 to
+            # 2026-11-16 carries md5("[]") = d7517139... instead of the guideline.
+            guideline_sections_hash=_guideline_sections_hash(all_sections),
             effective_guideline_path=str(gl_path) if gl_path else None,
             guideline_search_registered=any(
                 t[0] is guideline_search for t in annotator_tools),
@@ -3398,7 +3404,10 @@ class MultiAgentAnnotator:
             # ── code + resources ──
             "git_commit": _code_version,
             "code_version_source": _code_version_source,
-            "guideline_sections_hash": _GUIDELINE_SECTIONS_HASH,
+            # Decision table + entity guideline, in that order, as pasted into
+            # the prompts (CoNLL: the guideline alone). The relation guideline
+            # is hashed separately, as relation_guideline_hash.
+            "guideline_sections_hash": cfg.get("guideline_sections_hash"),
             "schema_entity_types": len(_ALL_ENTITY_TYPES) or None,
         }
         if eff_hints != bool(cfg.get("requested_hints")):
