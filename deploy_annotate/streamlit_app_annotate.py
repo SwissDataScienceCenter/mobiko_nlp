@@ -9,7 +9,7 @@ from relation_annotation_page import render_relation_page
 
 # ---------- Persist options defaults ----------
 
-SAVE_DIR = "/mydata/mobiko/anisia/data/aug_runs"
+SAVE_DIR = os.environ.get("MOBIKO_SAVE_DIR", "/mydata/mobiko/anisia/data/aug_runs")
 os.makedirs(SAVE_DIR, exist_ok=True)
 
 CUSTOM = "(custom)"
@@ -615,10 +615,19 @@ def _cached_export() -> str:
 
 MAX_SNAPSHOTS = 50
 
-st.set_page_config(page_title="BioNER Annotation", layout="wide")
+# The mode can be fixed in the URL (?mode=triplets): the annotators' links
+# then open straight on their page, with the sidebar out of the way.
+_MODES = ["NER", "Relations", "Triplets"]
+try:
+    _mode_q = str(st.query_params.get("mode", "") or "").strip().lower()
+except Exception:
+    _mode_q = ""
+_mode_idx = next((i for i, m in enumerate(_MODES) if m.lower() == _mode_q), 0)
+st.set_page_config(page_title="BioNER Annotation", layout="wide",
+                   initial_sidebar_state="collapsed" if _mode_q else "auto")
 st.title("BioNER Annotation")
 
-mode = st.sidebar.radio("Annotation mode", ["NER", "Relations", "Triplets"], index=0,
+mode = st.sidebar.radio("Annotation mode", _MODES, index=_mode_idx,
                         help="NER: annotate entities. Relations: link pre-labelled "
                              "entities yourself. Triplets: review a model's entities "
                              "AND its relations, both already on screen.")

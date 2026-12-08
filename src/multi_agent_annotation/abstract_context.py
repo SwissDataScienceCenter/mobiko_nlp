@@ -40,6 +40,10 @@ _MARKER = re.compile(r"^\s*\[abstract\]\s*")
 
 _THIS_DIR = Path(__file__).resolve().parent
 DEFAULT_ABSTRACTS = _THIS_DIR.parents[1] / "data" / "abstracts" / "abstracts.txt"
+# Second-iteration documents: one file per document, ONE SENTENCE PER LINE, the
+# same segmentation the annotation tool shows. Not in abstracts.txt, so before
+# this source was indexed every second-iteration sentence got no context.
+DEFAULT_LINE_DOCS = _THIS_DIR.parents[1] / "data" / "second_iteration_data"
 
 
 def _strip_marker(text: str) -> str:
@@ -56,6 +60,19 @@ def load_abstracts(path: Optional[Path] = None) -> List[str]:
     return [d.strip() for d in ABSTRACT_DELIMITER.split(raw) if d.strip()]
 
 
+def load_line_documents(directory: Optional[Path] = None) -> Dict[str, List[str]]:
+    """{document id: its non-empty lines, in order}. {} if unreadable."""
+    d = Path(directory) if directory else DEFAULT_LINE_DOCS
+    out: Dict[str, List[str]] = {}
+    for f in sorted(d.glob("*.txt")) if d.is_dir() else []:
+        try:
+            out[f.stem] = [l.strip() for l in f.read_text(encoding="utf-8").splitlines()
+                           if l.strip()]
+        except OSError:
+            continue
+    return out
+
+
 class AbstractIndex:
     """Sentence -> containing abstract.
 
@@ -65,8 +82,21 @@ class AbstractIndex:
     """
 
     def __init__(self, abstracts: Optional[List[str]] = None,
-                 path: Optional[Path] = None):
+                 path: Optional[Path] = None,
+                 line_docs: Optional[Dict[str, List[str]]] = None):
         self.abstracts = abstracts if abstracts is not None else load_abstracts(path)
+        # Line documents are looked up FIRST, by exact (normalised) line match,
+        # and their neighbours are the adjacent lines. Loaded by default only
+        # when the abstracts are too, so an index built from explicit abstracts
+        # (the tests) sees nothing else. None of the 155 dev sentences occurs in
+        # them, so dev runs resolve exactly as before.
+        if line_docs is None:
+            line_docs = load_line_documents() if abstracts is None else {}
+        self.line_docs = line_docs
+        self._line_pos: Dict[str, List[Tuple[str, int]]] = {}
+        for doc, lines in line_docs.items():
+            for i, l in enumerate(lines):
+                self._line_pos.setdefault(_norm(_strip_marker(l)), []).append((doc, i))
         self._normed = [_norm(a) for a in self.abstracts]
         self._cache: Dict[str, Optional[int]] = {}
         self.unresolved: List[str] = []
@@ -90,6 +120,17 @@ class AbstractIndex:
             self.ambiguous.append(sentence[:80])
         self._cache[key] = idx
         return idx
+
+    def line_position(self, sentence: str) -> Optional[Tuple[str, int]]:
+        """(document, line index) of an exact line match, or None. A line that
+        occurs more than once (the checklist document repeats a few) resolves to
+        its first occurrence and is recorded as ambiguous."""
+        hits = self._line_pos.get(_norm(_strip_marker(sentence)))
+        if not hits:
+            return None
+        if len(hits) > 1:
+            self.ambiguous.append(sentence[:80])
+        return hits[0]
 
     def context_for(self, sentence: str) -> Optional[str]:
         idx = self.index_of(sentence)
@@ -156,8 +197,20 @@ class ContextWindow:
         sentence is the one being annotated — a window that does not say which
         sentence is the target invites annotation of the neighbours.
         """
-        abstract = self.index.context_for(sentence)
         target = _strip_marker(sentence)
+        pos = self.index.line_position(sentence)
+        if pos is not None:
+            doc, i = pos
+            lines = self.index.line_docs[doc]
+            before = lines[max(0, i - self.radius):i]
+            after = lines[i + 1:i + 1 + self.radius]
+            if not before or not after:
+                self.one_sided.append(sentence[:80])
+            return {"before": before, "after": after,
+                    "window": " ".join(before + [target] + after).strip(),
+                    "n_before": len(before), "n_after": len(after)}
+
+        abstract = self.index.context_for(sentence)
         empty = {"before": [], "after": [], "window": target,
                  "n_before": 0, "n_after": 0}
         if not abstract:

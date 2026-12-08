@@ -34,6 +34,31 @@ Both are produced by prep scripts and simply absent from older files:
                     the gloss is injected between HTML fragments at render time,
                     so `text` and every start_char/end_char stay exactly as
                     uploaded, and nothing about it reaches the export.
+  "guideline_hints" Guideline rules shown next to a span (the randomized hint
+                    experiment; scripts/hints/assign_hints.py). Each is
+                    {"hint_id", "start_char", "end_char", "text", "rule_id",
+                    "rule_title", "rule_text"}: the span gets an amber outline
+                    and a note marker (an exclamation mark in an amber
+                    circle), and the rule is printed under the
+                    sentence. Display-only; the export records only which
+                    hint_ids were on screen.
+
+Environment
+-----------
+  MOBIKO_SAVE_DIR   where autosaves go (default /mydata/mobiko/anisia/data/aug_runs).
+  MOBIKO_INPUT_DIR  a folder of *.json input files offered in a dropdown, the
+                    annotator's own (named after their username) preselected;
+                    without it, or when empty, the page falls back to an upload.
+
+URL parameters: ?mode=triplets picks the page, ?user=<name> the annotator.
+Keyboard: Alt+P / Alt+N previous / next sentence, Alt+Enter confirm & next.
+
+Optional per-document input key
+-------------------------------
+  "position"        Integer. When EVERY document in the file has one, the page
+                    shows documents in that order instead of sorted by doc_id
+                    (per-annotator document order for the hint experiment).
+                    Sentence order inside a document never changes.
 """
 
 from __future__ import annotations
@@ -47,6 +72,7 @@ import os
 import re as re_mod
 import tempfile
 import datetime
+import hashlib
 import uuid
 from collections import defaultdict
 from typing import Dict, List, Tuple
@@ -116,8 +142,20 @@ RELATION_PROPERTIES = [
     "Dominance",
 ]
 
-RE_SAVE_DIR = "/mydata/mobiko/anisia/data/aug_runs"
+RE_SAVE_DIR = os.environ.get("MOBIKO_SAVE_DIR", "/mydata/mobiko/anisia/data/aug_runs")
 RE_MAX_SNAPSHOTS = 50
+
+# Annotation input files kept on the server. When this folder holds *.json
+# files the page offers them in a dropdown (the one named after the annotator
+# preselected), so nobody has to keep their file at hand; the uploader stays
+# available under it as a fallback.
+RE_INPUT_DIR = os.environ.get("MOBIKO_INPUT_DIR", "/mydata/mobiko/anisia/data/annotation_input")
+
+# Keyboard shortcuts (Streamlit's own button shortcuts). Alt+letter rather than
+# Alt+arrow: Alt+Left/Right is "back"/"forward" in Chrome and Firefox.
+SHORTCUT_PREV = "Alt+P"
+SHORTCUT_NEXT = "Alt+N"
+SHORTCUT_CONFIRM_NEXT = "Alt+Enter"
 
 _CUSTOM_TYPE_SENTINEL = "＋ Custom entity type…"
 _CUSTOM_PROPERTY_SENTINEL = "＋ Custom property…"
@@ -173,8 +211,137 @@ def _uid() -> str:
 #  HTML rendering                                                     #
 # ------------------------------------------------------------------ #
 
+def _hint_ranges(g: Dict) -> List[Tuple[int, int]]:
+    """Where a guideline hint is outlined: its "outline" ranges when the file
+    gives them (the pre-annotated spans the hint overlaps), else its own
+    start_char/end_char. Ranges with missing or negative offsets are skipped."""
+    raw = g.get("outline") or [[g.get("start_char"), g.get("end_char")]]
+    out = []
+    for r in raw:
+        try:
+            a, b = int(r[0]), int(r[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if 0 <= a < b:
+            out.append((a, b))
+    return out
+
+
+def _note_anchor(g: Dict) -> str:
+    """HTML id of the guideline note a hint is shown in. Notes are grouped by
+    (rule_id, rule_text), so every span sharing a note links to the same one."""
+    h = hashlib.sha1(f'{g.get("rule_id", "")}\n{g.get("rule_text", "")}'
+                     .encode("utf-8")).hexdigest()[:10]
+    return f"gnote-{h}"
+
+
+# Click on a span -> the box that edits it; click on a note icon -> its
+# guideline note; click on an edge or node of the graph -> the triplet's row or
+# the entity's editor. All are plain "#id" links, which already work while the
+# box that holds the target is open. This script (installed once on the page from an
+# invisible component) makes them reliable when it is closed: it opens every
+# closed box on the way up (a click on each header, outermost first, so Streamlit
+# records the state), waits for the target to be visible, scrolls to it and
+# flashes it, also on a second click on the same span. Without it the plain
+# links still work.
+_GNOTE_JS = """
+<script>
+(function () {
+  let W, D;
+  try { W = window.parent; D = W.document; } catch (e) { return; }
+  if (!D || W.__reGnoteClick) return;
+  W.__reGnoteClick = true;
+  D.addEventListener("click", function (ev) {
+    const a = ev.target && ev.target.closest && ev.target.closest("a");
+    if (!a) return;
+    // HTML links carry href; the links Graphviz puts in its SVG carry xlink:href.
+    const href = a.getAttribute("href")
+      || a.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "";
+    if (!/^#(gnote|eedit|tedit|trip)-/.test(href)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const id = href.slice(1);
+    let opened = false;
+    (function go(tries) {
+      const t = D.getElementById(id);
+      if (!t) return;
+      // every closed box between the target and the page, outermost first
+      const closed = [];
+      for (let d = t.closest("details"); d;
+           d = d.parentElement && d.parentElement.closest("details")) {
+        if (!d.open) closed.unshift(d);
+      }
+      if (closed.length || t.getBoundingClientRect().width === 0) {
+        if (closed.length) { opened = true; closed[0].querySelector("summary").click(); }
+        if (tries > 0) setTimeout(function () { go(tries - 1); }, 100);
+        return;
+      }
+      t.scrollIntoView({behavior: "smooth", block: "start"});
+      // Opening a box can rerun the page, which may move the target after the
+      // first scroll: settle on it once more.
+      if (opened) setTimeout(function () {
+        const u = D.getElementById(id);
+        if (u) u.scrollIntoView({behavior: "smooth", block: "start"});
+      }, 700);
+      t.classList.remove("re-gnote-flash");
+      void t.offsetWidth;
+      t.classList.add("re-gnote-flash");
+    })(40);
+  }, true);
+})();
+</script>
+"""
+
+# The guideline-note marker: an exclamation mark in an amber circle, the same
+# amber as the outline on the hinted words. Inline CSS, so it draws the same in
+# the sentence (st.html) and in the badges (st.markdown).
+def _note_icon_html(size: str = "1.7em") -> str:
+    """`size` is the circle's diameter in em of the marker's own 0.8em font:
+    the default is ~22px in the sentence, a comfortable click target that
+    still sits inside the line."""
+    return (
+        f'<span style="display:inline-block;width:{size};height:{size};'
+        f'border-radius:50%;background:#f9a825;color:#fff;font-size:0.8em;'
+        f'line-height:{size};text-align:center;font-weight:700;'
+        f'font-family:ui-sans-serif,Arial,sans-serif;vertical-align:middle">!</span>'
+    )
+
+
+_NOTE_ICON_HTML = _note_icon_html()
+
+# Page-wide styles for the things the links above land on.
+_PAGE_CSS = """
+<style>
+.re-gnote,.re-trip{scroll-margin-top:5rem;border-radius:4px;padding:2px 4px}
+.re-gnote:target,.re-trip:target{animation:re-gnote-flash 2s ease-out}
+.re-gnote.re-gnote-flash,.re-trip.re-gnote-flash{animation:re-gnote-flash2 2s ease-out}
+.re-eedit{scroll-margin-top:5rem}
+@keyframes re-gnote-flash{from{background:#ffe082}to{background:transparent}}
+@keyframes re-gnote-flash2{from{background:#ffe082}to{background:transparent}}
+</style>
+"""
+
+
+def _triplet_edit_anchors(rels: List[Dict]) -> Dict[str, str]:
+    """Entity uid -> the html id of the triplet box that edits it: the first
+    triplet that has the entity as a direct argument and draws editors (a
+    hyper-relation draws none). Entities missing from the result can only be
+    edited in the Entities block."""
+    out: Dict[str, str] = {}
+    for rel in rels:
+        if _is_hyper(rel) or not rel.get("uid"):
+            continue
+        for side in ("e1", "e2"):
+            kind, uid = _endpoint_ref(rel, side)
+            if kind == ENTITY_KIND and uid and uid not in out:
+                out[uid] = f"tedit-{rel['uid']}-{side}"
+    return out
+
+
 def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = None,
-                       coref: List[Dict] | None = None) -> str:
+                       coref: List[Dict] | None = None,
+                       guide_hints: List[Dict] | None = None,
+                       edit_anchors: Dict[str, str] | None = None) -> str:
     """
     Return an HTML string with all spans highlighted in their type colour.
     Overlapping spans: inner-most wins (last boundary wins in tie).
@@ -188,10 +355,21 @@ def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = 
     gloss is inserted between fragments at render time and is never part of
     `text`, so every start_char/end_char in the sentence keeps pointing at the
     same character it did in the uploaded file.
+
+    `guide_hints` are guideline-rule hints (the "guideline_hints" key): each
+    hinted span gets an amber outline and a small note icon after it that links
+    to the rule, which `_render_guideline_hints` prints under the sentence.
+
+    Every entity is a link to the box that edits it, so a click on a span in
+    the sentence opens it: `edit_anchors` (from _triplet_edit_anchors) sends an
+    entity to its triplet's box, anything else goes to its own editor in the
+    Entities block ("#eedit-<uid>").
     """
     n = len(text)
-    # Build a character-level label array (entity type or None)
+    # Build a character-level label array (entity type or None), and which
+    # entity (uid) owns each character, for the edit links.
     labels: List[str | None] = [None] * n
+    uid_labels: List[str] = [""] * n
     valid_spans = [
         sp for sp in spans
         if sp.get("start_char") is not None and sp.get("end_char") is not None
@@ -204,6 +382,7 @@ def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = 
         b = min(n, int(sp["end_char"]))
         for i in range(a, b):
             labels[i] = sp.get("type", "")
+            uid_labels[i] = str(sp.get("uid") or "")
 
     hint_labels: List[str | None] = [None] * n
     for h in (hints or []):
@@ -236,29 +415,57 @@ def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = 
             coref_labels[i] = ci + 1
         gloss_by_end.setdefault(b, []).append(c)
 
-    # Build fragments: consecutive chars with the same (label, hint, coref) triple
-    fragments: List[Tuple[str, str | None, str | None, int | None, int]] = []
+    # Guideline hints: numbered like coref, so two adjacent hinted spans stay
+    # two outlines. Overlapping hints: the later one wins the overlap.
+    guide_labels: List[int | None] = [None] * n
+    guide_titles: Dict[int, str] = {}
+    guide_anchors: Dict[int, str] = {}
+    for gi, g in enumerate(guide_hints or []):
+        ranges = _hint_ranges(g)
+        if not ranges:
+            continue
+        for a, b in ranges:
+            for i in range(max(0, a), min(n, b)):
+                guide_labels[i] = gi + 1
+        guide_titles[gi + 1] = g.get("rule_title", "")
+        guide_anchors[gi + 1] = _note_anchor(g)
+
+    # Build fragments: consecutive chars with the same (label, entity, hint,
+    # coref, guideline hint) tuple. The entity is part of it so two adjacent
+    # entities of the same type stay two chips.
+    fragments: List[Tuple[str, str | None, str | None, int | None, int | None,
+                          int, str]] = []
     i = 0
     while i < n:
         lab = labels[i]
+        ulab = uid_labels[i]
         hlab = hint_labels[i]
         clab = coref_labels[i]
+        glab = guide_labels[i]
         j = i + 1
-        while (j < n and labels[j] == lab and hint_labels[j] == hlab
-               and coref_labels[j] == clab):
+        while (j < n and labels[j] == lab and uid_labels[j] == ulab
+               and hint_labels[j] == hlab
+               and coref_labels[j] == clab and guide_labels[j] == glab):
             j += 1
-        fragments.append((text[i:j], lab, hlab, clab, j))
+        fragments.append((text[i:j], lab, hlab, clab, glab, j, ulab))
         i = j
 
+    # The note icon goes after the last fragment of each hint, so a hint that
+    # outlines two words with a gap between them gets one icon, not two.
+    last_frag_of_hint: Dict[int, int] = {}
+    for k, fr in enumerate(fragments):
+        if fr[4] is not None:
+            last_frag_of_hint[fr[4]] = k
+
     parts = []
-    for seg, lab, hlab, clab, end in fragments:
+    for k, (seg, lab, hlab, clab, glab, end, ulab) in enumerate(fragments):
         esc = html_mod.escape(seg)
         styles = []
         titles = []
         if lab is not None:
             bg, fg = _span_color(lab)
             styles.append(f"background:{bg};color:{fg};border-radius:4px;padding:1px 4px;")
-            titles.append(lab)
+            titles.append(lab + (" — click to edit this entity" if ulab else ""))
         if hlab is not None:
             styles.append("border-bottom:3px dotted #d84315;")
             titles.append(f"Mark's relation hint: {hlab}")
@@ -267,13 +474,33 @@ def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = 
                           "text-decoration-color:#5b6a8a;text-underline-offset:3px;")
             titles.append("Coreference mention — the bracket after it is the "
                           "resolved referent")
+        if glab is not None:
+            styles.append("outline:2px solid #f9a825;outline-offset:1px;")
+            titles.append(f"Guideline note: {guide_titles.get(glab, '')}")
         if styles:
-            parts.append(
-                f'<mark style="{"".join(styles)}" '
-                f'title="{html_mod.escape(" / ".join(titles))}">{esc}</mark>'
-            )
+            mark = (f'<mark style="{"".join(styles)}" '
+                    f'title="{html_mod.escape(" / ".join(titles))}">{esc}</mark>')
+            if lab is not None and ulab:
+                # A plain anchor link: no rerun. The script installed by
+                # _render_sentence opens the editor box it points at.
+                target = (edit_anchors or {}).get(ulab) or f"eedit-{ulab}"
+                mark = f'<a class="re-ent-link" href="#{target}">{mark}</a>'
+            piece = mark
         else:
-            parts.append(esc)
+            piece = esc
+        if glab is not None and last_frag_of_hint.get(glab) == k:
+            tip = f"Go to the guideline note: {guide_titles.get(glab, '')}"
+            icon = (f'<a class="re-gnote-link" href="#{guide_anchors[glab]}" '
+                    f'title="{html_mod.escape(tip)}">{_NOTE_ICON_HTML}</a>')
+            # Kept on the line of the words it follows: a no-wrap wrapper,
+            # since browsers break before an inline-block whatever joiner
+            # precedes it. Skipped for a long fragment, which must stay free
+            # to wrap.
+            if len(seg) <= 30:
+                piece = f'<span style="white-space:nowrap">{piece}{icon}</span>'
+            else:
+                piece += icon
+        parts.append(piece)
         # The gloss goes after the mention's last character, at a fragment
         # boundary that the coref label itself just created.
         for c in gloss_by_end.get(end, []):
@@ -304,6 +531,17 @@ def _build_entity_html(text: str, spans: List[Dict], hints: List[Dict] | None = 
          carrying only an underline (a relation hint or a coref mention) would
          pick up the browser's default yellow highlight. */
       mark { cursor: default; background: transparent; }
+      a.re-ent-link, a.re-ent-link:hover { color: inherit; text-decoration: none; }
+      a.re-ent-link mark { cursor: pointer; }
+      a.re-ent-link:hover mark { filter: brightness(0.93); }
+      /* The note marker: big enough to hit, with padding that widens the
+         target beyond the circle itself. */
+      a.re-gnote-link, a.re-gnote-link:hover {
+        text-decoration: none; cursor: pointer; font-size: 1em;
+        padding: 4px 3px; margin: 0 2px 0 1px;   /* inline: padding widens the
+                                                   hit box without moving text */
+      }
+      a.re-gnote-link:hover span { background: #f57f17; transform: scale(1.1); }
       .re-coref-gloss {
         font-size: 0.82em;
         color: #4a5878;
@@ -429,6 +667,7 @@ def _maybe_autosave_re(model, keys, touched: bool = True):
     payload = export_relations_jsonl(model, keys)
     _atomic_write_re(payload, run_path)
     _atomic_write_re(payload, latest_path)
+    st.session_state["re_saved_at"] = datetime.datetime.now().strftime("%H:%M:%S")
     # Written before pruning: the index is what tells pruning which snapshots
     # are already contained in a newer one and may go.
     _record_run(os.path.dirname(run_path))
@@ -643,18 +882,25 @@ def _span_sig(sp: Dict, with_uid: bool = True) -> Tuple:
     Virtualness is derived, not read, so a signature taken from an 'original'
     snapshot (which has no 'virtual' key) still matches.
 
-    A virtual entity also carries its uid. It has no offsets, so two virtual
-    entities with the same text — one implied "elevation" per site, as agreed
-    with the annotators on 3 Nov 2026 — were otherwise one signature and were
-    merged into one entity. ``with_uid=False`` gives the uid-less form, which an
-    'original' snapshot (stored without a uid) is matched against."""
+    The uid is part of it too. One sentence can hold two copies of the same
+    span on purpose: "one property mention per bearer" gives "body sizes of
+    bees and insectivorous birds" one "body sizes" per bearer, and a
+    comparison gives each side its own copy ("evenness" in soils SIMILAR_TO
+    "evenness" in ice). Without the uid the copies were one signature, the
+    restore merged them into one entity and their triplets collapsed or became
+    self-relations. Virtual entities (one implied "elevation" per site, agreed
+    on 3 Nov 2026) had the same problem first.
+
+    ``with_uid=False`` gives the uid-less form. An 'original' snapshot (stored
+    without a uid) is matched against it, and so is the same entity created
+    under different uids in two sessions."""
     start, end = sp.get("start_char"), sp.get("end_char")
     start = None if start is None else int(start)
     end = None if end is None else int(end)
     virtual = (bool(sp.get("virtual")) or start is None or end is None
                or start < 0 or end < 0)
     sig = (start, end, sp.get("type", "") or "", sp.get("text", "") or "", virtual)
-    if virtual and with_uid and sp.get("uid"):
+    if with_uid and sp.get("uid"):
         sig += (sp["uid"],)
     return sig
 
@@ -694,6 +940,8 @@ class _SentenceMerge:
     def __init__(self):
         self.spans: List[Dict] = []
         self.span_uid_by_sig: Dict[Tuple, str] = {}
+        # uid-less signature → every merged entity with it, in merge order.
+        self.span_uids_by_loose: Dict[Tuple, List[str]] = {}
         self.relations: List[Dict] = []
         self.rel_uid_by_sig: Dict[Tuple, str] = {}
 
@@ -703,10 +951,24 @@ class _SentenceMerge:
         uid map, so its relations can be repointed at the merged entities."""
         uid_map: Dict[str, str] = {}
         used = {s["uid"] for s in self.spans if s.get("uid")}
+        snapshot_uids = {sp["uid"] for sp in spans if sp.get("uid")}
+        claimed: set = set()       # merged entities this snapshot already matched
         for sp in spans:
             sig = _span_sig(sp)
             own_uid = sp.get("uid")
-            superseded = self._supersedes(sp, sig)
+            siblings = snapshot_uids - {own_uid}
+            if sig not in self.span_uid_by_sig:
+                # The same entity under another uid: two sessions each created
+                # it. Match it to a merged entity with that content, unless
+                # this snapshot has that entity itself (then it is a deliberate
+                # second copy) or another of its entities already matched it.
+                loose = _span_sig(sp, with_uid=False)
+                twin = next((u for u in self.span_uids_by_loose.get(loose, [])
+                             if u not in snapshot_uids and u not in claimed),
+                            None)
+                if twin is not None and self._supersedes(sp, sig, siblings) is None:
+                    self.span_uid_by_sig[sig] = twin
+            superseded = self._supersedes(sp, sig, siblings)
             if superseded is not None:
                 # This session corrected an entity an earlier one had (the page
                 # records the pre-edit state in 'original'): the merged entity
@@ -718,6 +980,8 @@ class _SentenceMerge:
                 # Both signatures must resolve to it: the old one because
                 # earlier relations stored the pre-edit dict.
                 self.span_uid_by_sig[sig] = superseded
+                self._index_loose(sp, superseded)
+                claimed.add(superseded)
                 if own_uid:
                     uid_map[own_uid] = superseded
                 continue
@@ -731,6 +995,7 @@ class _SentenceMerge:
                     if k != "uid" and k not in merged:
                         merged[k] = v
                 _add_source(merged, source)
+                claimed.add(merged_uid)
             else:
                 merged = copy.deepcopy(sp)
                 merged_uid = own_uid or _uid()
@@ -743,23 +1008,43 @@ class _SentenceMerge:
                 used.add(merged_uid)
                 self.spans.append(merged)
                 self.span_uid_by_sig[sig] = merged_uid
-                # An edit's 'original' has no uid; let it still find this
-                # entity (the first one, when several share the uid-less form).
-                self.span_uid_by_sig.setdefault(_span_sig(sp, with_uid=False),
-                                                merged_uid)
+                self._index_loose(sp, merged_uid)
+                claimed.add(merged_uid)
             if own_uid:
                 uid_map[own_uid] = merged_uid
         return uid_map
 
-    def _supersedes(self, sp: Dict, sig: Tuple) -> str | None:
-        """The merged uid this entity is an edit of, or None."""
+    def _index_loose(self, sp: Dict, merged_uid: str):
+        loose = _span_sig(sp, with_uid=False)
+        uids = self.span_uids_by_loose.setdefault(loose, [])
+        if merged_uid not in uids:
+            uids.append(merged_uid)
+
+    def _supersedes(self, sp: Dict, sig: Tuple,
+                    siblings: set = frozenset()) -> str | None:
+        """The merged uid this entity is an edit of, or None. ``siblings`` are
+        the snapshot's other entities, which it can never be an edit of."""
         if sig in self.span_uid_by_sig:
             return None                          # identical entity, not an edit
         original = sp.get("original")
         if not isinstance(original, dict):
             return None
-        return (self.span_uid_by_sig.get(_span_sig(original))
-                or self.span_uid_by_sig.get(_span_sig(original, with_uid=False)))
+        # The edited entity keeps its uid, so the original under that uid is
+        # the one it edits. Content alone is ambiguous when the sentence holds
+        # two copies of the span: it would pick the first copy.
+        own_uid = sp.get("uid")
+        if own_uid:
+            hit = self.span_uid_by_sig.get(_span_sig({**original, "uid": own_uid}))
+            if hit:
+                return hit
+            # The entity is unedited in the merge so far but stored under its
+            # own uid with the original's content.
+            if own_uid in self.span_uids_by_loose.get(
+                    _span_sig(original, with_uid=False), []):
+                return own_uid
+        # Last resort, for a uid that changed between sessions: content.
+        return next((u for u in self.span_uids_by_loose.get(
+            _span_sig(original, with_uid=False), []) if u not in siblings), None)
 
     # -- relations --------------------------------------------------
     def add_relations(self, relations: List[Dict], span_uid_map: Dict[str, str],
@@ -785,10 +1070,16 @@ class _SentenceMerge:
                     # Match on the stored span dict first, not on the uid: the
                     # uploaded files reuse one uid for two different entities,
                     # so a uid alone does not say which one is meant.
-                    by_sig = self.span_uid_by_sig.get(
-                        _span_sig(rel.get(side, {}) or {}))
+                    # The stored dict carries its uid, so a sentence's two
+                    # copies of one span stay apart. A stored dict without a
+                    # uid falls back to the content, after the uid.
+                    stored = rel.get(side, {}) or {}
+                    by_sig = self.span_uid_by_sig.get(_span_sig(stored))
+                    by_content = next(iter(self.span_uids_by_loose.get(
+                        _span_sig(stored, with_uid=False), [])), None)
                     refs[side] = (ENTITY_KIND,
-                                  by_sig or span_uid_map.get(ref) or ref or "")
+                                  by_sig or span_uid_map.get(ref) or by_content
+                                  or ref or "")
             sig = (refs["e1"], rel.get("relation", ""), refs["e2"])
 
             if sig in self.rel_uid_by_sig:
@@ -1033,9 +1324,14 @@ def load_json_grouped(file_buffer) -> Dict:
     else:
         raise ValueError(f"Unexpected JSON shape: {type(data)}")
 
+    # Per-annotator document order: honoured only when EVERY document carries
+    # an integer "position", so a file that half-uses it cannot reorder silently.
+    ordered = bool(records) and all(isinstance(r.get("position"), int) for r in records)
     for rec in records:
         doc_id = rec.get("doc_id", "unknown")
         for i, sent in enumerate(rec.get("sentences", [])):
+            if ordered:
+                sent["_doc_position"] = rec["position"]
             for sp in sent.get("spans", []) or []:
                 if isinstance(sp, dict) and sp.get("type"):
                     sp["type"] = _canon_known_type(sp["type"])
@@ -1047,6 +1343,18 @@ def load_json_grouped(file_buffer) -> Dict:
             spans_by_key[(doc_id, i)].append(sent)
 
     return spans_by_key
+
+
+def _ordered_keys(model: Dict) -> List[Tuple]:
+    """Sentence keys in display order: by document "position" when the file
+    sets one for every document, else by doc_id; sentence index within a
+    document either way. Without positions this is exactly sorted(model)."""
+    def pos(k):
+        for sent in model.get(k, []):
+            if isinstance(sent.get("_doc_position"), int):
+                return sent["_doc_position"]
+        return 0
+    return sorted(model.keys(), key=lambda k: (pos(k), k))
 
 
 # ------------------------------------------------------------------ #
@@ -1099,14 +1407,20 @@ def _seed_relations(model: Dict, key: Tuple) -> List[Dict]:
         by_uid[sp["uid"]] = sp
         if sp.get("uid_from_file"):
             by_uid.setdefault(sp["uid_from_file"], sp)
+        # Signatures carry the uid, which a re-issued span no longer has:
+        # index the uid-less form too.
         by_sig.setdefault(_span_sig(sp), sp)
+        by_sig.setdefault(_span_sig(sp, with_uid=False), sp)
 
     def _resolve(rel: Dict, side: str) -> Optional[Dict]:
         hit = by_uid.get(rel.get(f"{side}_uid"))
         if hit is not None:
             return hit
         embedded = rel.get(side)
-        return by_sig.get(_span_sig(embedded)) if isinstance(embedded, dict) else None
+        if not isinstance(embedded, dict):
+            return None
+        return (by_sig.get(_span_sig(embedded))
+                or by_sig.get(_span_sig(embedded, with_uid=False)))
 
     out: List[Dict] = []
     for rel in file_rels:
@@ -1200,9 +1514,12 @@ def _init_comment_state(model: Dict, keys: List[Tuple]):
 #  can be finished and still doubtful. Exported as `"confirmed": true` /
 #  `"uncertain": true` only when set, like the comment. A triplet carries
 #  its own `"uncertain": true` the same way.
+#  "guideline_notes_closed" — the annotator collapsed the sentence's
+#  guideline notes at some point (the hint experiment's exposure record;
+#  set by the page, never by a checkbox).
 # ------------------------------------------------------------------ #
 
-SENTENCE_FLAGS = ("confirmed", "uncertain")
+SENTENCE_FLAGS = ("confirmed", "uncertain", "guideline_notes_closed")
 
 
 def _flag_store(flag: str) -> Dict[Tuple, bool]:
@@ -1253,6 +1570,76 @@ def _get_coref(model: Dict, key: Tuple) -> List[Dict]:
         if coref:
             return coref
     return []
+
+
+def _get_guideline_hints(model: Dict, key: Tuple) -> List[Dict]:
+    """The guideline-rule hints for a (doc_id, sent_idx) key, [] when the file
+    has none — files without the key render exactly as before."""
+    for sent_dict in model.get(key, []):
+        gh = sent_dict.get("guideline_hints", [])
+        if gh:
+            return gh
+    return []
+
+
+def _render_guideline_hints(text: str, guide_hints: List[Dict],
+                            cur_key: Tuple | None = None, on_closed=None):
+    """The rules attached to this sentence's hinted spans, printed under it.
+
+    Open on every sentence, so exposure is fixed by the input file, which is
+    what the randomization assigns. The annotator may collapse the block; the
+    widget is keyed per sentence (it opens again on the next one), and closing
+    it sets the sentence's "guideline_notes_closed" flag, exported so the
+    analysis knows where the notes may not have been read. `on_closed` is
+    called once when the flag is first set (to autosave)."""
+    if not guide_hints:
+        return
+    by_rule: Dict[str, Dict] = {}
+    for g in guide_hints:
+        # One note per distinct text: the same rule can carry different label
+        # definitions on two spans of one sentence.
+        r = by_rule.setdefault((g.get("rule_id", ""), g.get("rule_text", "")),
+                               {"g": g, "spans": []})
+        # the words outlined in the sentence, so the chip matches the outline
+        shown = [text[a:b] for a, b in _hint_ranges(g)] if g.get("outline") else \
+            [g.get("text") or "".join(text[a:b] for a, b in _hint_ranges(g))]
+        for span in shown:
+            if span and span not in r["spans"]:
+                r["spans"].append(span)
+    label = "Guideline note" + ("s" if len(by_rule) > 1 else "") + f" ({len(by_rule)})"
+    wkey = None
+    if cur_key is not None:
+        wkey = (f"re_notes_{st.session_state.get('re_session_gen', 0)}_"
+                f"{_safe_dirname_re(str(cur_key[0]))}_{cur_key[1]}")
+    box = st.expander(label, expanded=True, key=wkey, icon=":material/error:",
+                      on_change="rerun" if wkey else "ignore")
+    if (wkey and box.open is False and cur_key is not None
+            and not _cur_flag(cur_key, "guideline_notes_closed")):
+        _set_flag(cur_key, "guideline_notes_closed", True)
+        if on_closed:
+            on_closed()
+    with box:
+        # The box keeps the sentence and the triplets within reach: it scrolls
+        # inside itself past this height instead of pushing the form two
+        # screens down. (The note links scroll inside it too.)
+        if wkey:
+            st.markdown(
+                f'<style>.st-key-{wkey} [data-testid="stExpanderDetails"]'
+                '{max-height:340px;overflow-y:auto}</style>',
+                unsafe_allow_html=True)
+        for r in by_rule.values():
+            g = r["g"]
+            spans_html = ", ".join(
+                f'<span style="outline:2px solid #f9a825;outline-offset:1px;'
+                f'border-radius:3px;padding:0 3px">{html_mod.escape(x)}</span>'
+                for x in r["spans"])
+            st.markdown(
+                f'<div id="{_note_anchor(g)}" class="re-gnote" '
+                f'style="font-size:13px;margin:4px 0 2px 0">{spans_html}'
+                f'<span style="color:#888;margin:0 6px">→</span>'
+                f'<b>{html_mod.escape(g.get("rule_title", ""))}</b></div>',
+                unsafe_allow_html=True)
+            st.markdown(g.get("rule_text", ""))
 
 
 def _file_has_coref(model: Dict, keys: List[Tuple]) -> bool:
@@ -1587,6 +1974,11 @@ def export_relations_jsonl(model: Dict, keys: List[Tuple]) -> str:
             for flag in SENTENCE_FLAGS:
                 if _cur_flag(key, flag):
                     sent_out[flag] = True
+            # Which guideline hints were on screen, so an export can be checked
+            # against the assignment it was annotated under. Absent when none.
+            shown = [g.get("hint_id") for g in _get_guideline_hints(model, key)]
+            if shown:
+                sent_out["guideline_hints_shown"] = shown
             sentences.append(sent_out)
         buf.write(json.dumps({"doc_id": doc_id, "sentences": sentences},
                               ensure_ascii=False) + "\n")
@@ -1851,6 +2243,167 @@ def _entity_type_picker(sp_type: str, key_root: str,
     return new_type
 
 
+def _entity_state_sig(sp: Dict) -> str:
+    """A short fingerprint of what an editor shows about an entity: its
+    boundaries, text, type, concept and virtual flag.
+
+    Goes into the widget keys of every editor of that entity. One entity is
+    usually open in several editors at once (its row under Entities and every
+    triplet that uses it), and Streamlit restores each keyed widget's own last
+    value: without the fingerprint, saving in one editor would leave the
+    others holding the old span, ready to write it back on their next Save.
+    With it, every editor of the entity remounts on the saved state."""
+    raw = json.dumps([sp.get("start_char"), sp.get("end_char"), sp.get("text"),
+                      sp.get("type"), sp.get("concept_text"),
+                      bool(sp.get("virtual"))], ensure_ascii=False)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:8]
+
+
+def _snapshot_original(sp: Dict):
+    """Record the entity as the file had it, once, before its first edit."""
+    if "original" not in sp:
+        sp["original"] = {
+            k: sp.get(k) for k in
+            ("start_char", "end_char", "type", "text", "concept_text")
+            if k in sp
+        }
+
+
+def _span_words_inputs(text: str, sp: Dict, key_root: str,
+                       words_label: str = "Entity words — extend or trim them, "
+                                          "exactly as they appear in the sentence"
+                       ) -> Tuple[int, int, str, bool]:
+    """The boundary editor of an entity anchored in the sentence, shared by
+    the Entities panel and the triplet boxes. Returns (start, end, text, ok).
+
+    Boundaries are edited as words, not as character offsets: the annotator
+    extends or trims the text and the offsets follow from where it occurs in
+    the sentence. Offsets by hand stay available for the few spans whose
+    stored offsets do not address their own text."""
+    if _is_virtual(sp):
+        # Anchoring a virtual entity: offer the first occurrence of its text
+        # as the starting point.
+        found = _find_occurrences_re(text, sp.get("text", ""))
+        cur_a, cur_b = ((found[0]["start"], found[0]["end"]) if found else (0, 0))
+        if not found:
+            st.caption("Its text does not occur in the sentence — set the "
+                       "offsets by hand.")
+    else:
+        cur_a = _off(sp, "start_char", 0)
+        cur_b = _off(sp, "end_char", 0)
+    cur_ok = 0 <= cur_a < cur_b <= len(text)
+    cur_text = text[cur_a:cur_b] if cur_ok else (sp.get("text", "") or "")
+    words = st.text_input(
+        words_label,
+        value=cur_text, key=f"{key_root}_words",
+        help="The boundaries follow the words: to widen the entity type the "
+             "neighbouring word in too, to narrow it delete a word. "
+             "Case-sensitive.",
+    ).strip()
+    matches = _find_occurrences_re(text, words) if words else []
+    by_hand = st.checkbox(
+        "Set character offsets by hand instead",
+        value=not cur_ok, key=f"{key_root}_byhand",
+    )
+    if by_hand:
+        # A few spans in the uploaded files point outside their sentence; the
+        # bound has to admit the stored value so the editor can show it and
+        # the annotator can repair it.
+        hi = max(len(text), cur_a, cur_b)
+        c_a, c_b = st.columns(2)
+        with c_a:
+            new_a = int(st.number_input(
+                "Start char", min_value=0, max_value=hi,
+                value=max(0, cur_a), step=1, key=f"{key_root}_a",
+            ))
+        with c_b:
+            new_b = int(st.number_input(
+                "End char", min_value=0, max_value=hi,
+                value=max(0, cur_b), step=1, key=f"{key_root}_b",
+            ))
+    elif matches:
+        # The occurrence overlapping the current span, else the first.
+        default = next((k for k, m in enumerate(matches)
+                        if m["start"] < cur_b and m["end"] > cur_a), 0)
+        pick = default
+        if len(matches) > 1:
+            pick = st.selectbox(
+                "Which occurrence?", options=list(range(len(matches))),
+                index=default, key=f"{key_root}_pick",
+                format_func=lambda k: matches[k]["preview"],
+            )
+        new_a, new_b = matches[pick]["start"], matches[pick]["end"]
+    else:
+        new_a, new_b = cur_a, cur_b
+        if words:
+            st.warning("Those words do not occur in the sentence (the match is "
+                       "case-sensitive). Fix them, or set the offsets by hand.")
+    offsets_ok = 0 <= new_a < new_b <= len(text)
+    if offsets_ok:
+        st.markdown(_offset_preview_html(text, new_a, new_b),
+                    unsafe_allow_html=True)
+    elif new_b > len(text) or new_a > len(text):
+        st.warning(f"Offsets fall outside this sentence "
+                   f"(it is {len(text)} characters long).")
+    else:
+        st.warning("Start char must be smaller than end char.")
+    new_text = text[new_a:new_b] if offsets_ok else sp.get("text", "")
+    return new_a, new_b, new_text, offsets_ok
+
+
+def _inline_entity_span_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
+                               ref: Tuple[str, str], key_root: str,
+                               username: str, text: str, side_label: str = "E1",
+                               rel_uid: str = "") -> None:
+    """The span of a triplet argument, editable inside the triplet's box.
+
+    Edits the ENTITY, like the type picker beside it: every triplet that uses
+    the entity, the sentence, the graph and the export follow, because they all
+    resolve the argument by uid. Saved with its own button rather than on every
+    keystroke, since a half-typed boundary is not an edit. Virtual entities
+    (no place in the sentence) get their text edited instead. Anchoring or
+    un-anchoring one, the concept text and deleting stay in the Entities panel."""
+    kind, uid = ref
+    if kind != ENTITY_KIND:
+        return
+    sp = next((x for x in _cur_spans(cur_key) if x.get("uid") == uid), None)
+    if sp is None:
+        return
+    root = f"{key_root}_span_{uid}_{_entity_state_sig(sp)}"
+    if _is_virtual(sp):
+        new_text = st.text_input(
+            f"{side_label} text (virtual — not in the sentence)",
+            value=sp.get("text", ""), key=f"{root}_vtext",
+        ).strip()
+        updates = {"text": new_text}
+        can_save = bool(new_text) and new_text != sp.get("text", "")
+    else:
+        new_a, new_b, new_text, ok = _span_words_inputs(
+            text, sp, root,
+            words_label=f"{side_label} words — extend or trim them",
+        )
+        updates = {"start_char": new_a, "end_char": new_b, "text": new_text}
+        can_save = bool(ok and (int(new_a) != _off(sp, "start_char")
+                                or int(new_b) != _off(sp, "end_char")
+                                or new_text != sp.get("text", "")))
+    used = _dependent_rel_uids(cur_key, ENTITY_KIND, uid)
+    if len(used) > 1:
+        st.caption(f"Used in {len(used)} triplets — the new span applies to "
+                   f"all of them.")
+    # `can_save` is re-checked after the click, not just on the button: an
+    # invalid edit must never be written even if the click gets through.
+    if st.button(f"Save {side_label} span", key=f"{root}_save",
+                 disabled=not can_save) and can_save:
+        _snapshot_original(sp)
+        sp.update(updates)
+        sp["edited_by"] = username
+        _bump_ent_ver(cur_key)
+        if rel_uid:
+            st.session_state["re_just_saved"] = rel_uid
+        _maybe_autosave_re(model, keys)
+        st.rerun()
+
+
 def _inline_entity_type_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
                                ref: Tuple[str, str], key_root: str,
                                username: str, label: str = "Entity type") -> None:
@@ -1967,7 +2520,9 @@ def _antecedent_source(c: Dict, sent_no: int) -> str:
 
 def _render_sentence(model: Dict, keys: List[Tuple], text: str,
                      spans: List[Dict], hints: List[Dict],
-                     coref: List[Dict], sent_no: int):
+                     coref: List[Dict], sent_no: int,
+                     guide_hints: List[Dict] | None = None,
+                     edit_anchors: Dict[str, str] | None = None):
     """The 'Sentence' block: the highlighted sentence, plus — for files carrying
     precomputed coreference — the bracket glosses and a breakdown panel.
 
@@ -1976,6 +2531,13 @@ def _render_sentence(model: Dict, keys: List[Tuple], text: str,
     export. The toggle is session-wide (like edit mode) and keyed off the file
     rather than the current sentence, so it does not disappear on sentences that
     happen to have no anaphor."""
+    # The click handler for span -> editor and icon -> note, plus the styles of
+    # what they land on. Installed here because the sentence is drawn on every
+    # page, hinted or not.
+    comp = getattr(getattr(st, "components", None), "v1", None)
+    if comp is not None:
+        comp.html(_GNOTE_JS, height=0)
+    st.markdown(_PAGE_CSS, unsafe_allow_html=True)
     show_coref = True
     if _file_has_coref(model, keys):
         sent_l, sent_r = st.columns([2, 1])
@@ -1983,7 +2545,7 @@ def _render_sentence(model: Dict, keys: List[Tuple], text: str,
             st.markdown("#### Sentence")
         with sent_r:
             show_coref = st.toggle(
-                "⇢ Coref", value=True, key="re_show_coref",
+                "⇢ Show coref glosses", value=True, key="re_show_coref",
                 help="Show the resolved referent in brackets after each "
                      "referring expression, e.g. \"It [mountain range] …\". "
                      "Automatic and display-only — the brackets are not part "
@@ -1994,10 +2556,15 @@ def _render_sentence(model: Dict, keys: List[Tuple], text: str,
 
     shown_coref = coref if show_coref else None
     if hasattr(st, "html"):
-        st.html(_build_entity_html(text, spans, hints, shown_coref))
+        st.html(_build_entity_html(text, spans, hints, shown_coref, guide_hints,
+                                   edit_anchors))
     else:
-        st.components.v1.html(_build_entity_html(text, spans, hints, shown_coref),
+        st.components.v1.html(_build_entity_html(text, spans, hints, shown_coref,
+                                                 guide_hints, edit_anchors),
                               height=200, scrolling=True)
+    cur_key = keys[sent_no - 1] if 0 < sent_no <= len(keys) else None
+    _render_guideline_hints(text, guide_hints or [], cur_key,
+                            on_closed=lambda: _maybe_autosave_re(model, keys, touched=False))
 
     if not (coref and show_coref):
         return
@@ -2060,6 +2627,7 @@ def _graph_dot(key: Tuple, rels: List[Dict]) -> str:
         '  edge [fontname="Helvetica" fontsize=10 color="#7986cb"];',
     ]
     seen_nodes = set()
+    anchors = _triplet_edit_anchors(rels)
 
     def entity_node(sp: Dict) -> Optional[str]:
         uid = sp.get("uid")
@@ -2075,9 +2643,12 @@ def _graph_dot(key: Tuple, rels: List[Dict]) -> str:
             # than it earned — the graph is for seeing the SHAPE of the
             # annotation, and the fill colour already carries the type, with the
             # full name on hover for when the colour is not enough.
+            # URL: a click on the node opens the triplet box that edits the
+            # entity (see _GNOTE_JS and _triplet_edit_anchors).
             lines.append(
                 f'  {nid} [label="{label}", tooltip="{etype}", '
-                f'fillcolor="{bg}" fontcolor="{fg}" color="{bg}"];')
+                f'fillcolor="{bg}" fontcolor="{fg}" color="{bg}" '
+                f'URL="#{_dot_escape(anchors.get(uid) or f"eedit-{uid}")}"];')
         return nid
 
     def triplet_node(rel: Dict) -> Optional[str]:
@@ -2099,7 +2670,8 @@ def _graph_dot(key: Tuple, rels: List[Dict]) -> str:
             lines.append(
                 f'  {nid} [label="{_dot_escape(text)}", tooltip="hyper-relation", '
                 f'shape=box style="rounded,dashed,filled" fillcolor="#eef1ff" '
-                f'fontcolor="#3949ab" color="#7986cb" fontsize=9];')
+                f'fontcolor="#3949ab" color="#7986cb" fontsize=9 '
+                f'URL="#trip-{_dot_escape(str(uid))}"];')
         return nid
 
     def side_node(rel: Dict, side: str) -> Optional[str]:
@@ -2117,7 +2689,11 @@ def _graph_dot(key: Tuple, rels: List[Dict]) -> str:
         prop = rel.get("property")
         if prop:
             label += f"\\n[{_dot_escape(prop)}]"
-        lines.append(f'  {a} -> {b} [label="{label}"];')
+        # URL: a click on the edge or its label jumps to the triplet's row in
+        # the list above, where it is edited.
+        link = (f' URL="#trip-{_dot_escape(str(rel["uid"]))}" '
+                f'tooltip="click to edit this triplet"' if rel.get("uid") else "")
+        lines.append(f'  {a} -> {b} [label="{label}"{link}];')
 
     lines.append("}")
     return "\n".join(lines)
@@ -2180,7 +2756,9 @@ def _render_graph(cur_key: Tuple, rels: List[Dict], text: str = "",
     second editable surface for the same data is two places to keep in step.
     What a graph adds is shape — an entity nothing points at, a chain that
     should have been a star, a relation pointing the wrong way — which is hard
-    to see in a list and obvious here.
+    to see in a list and obvious here. Every edge and node is a link to the
+    place that edits it (the triplet's row, the entity's editor), so what is
+    spotted here is one click from being fixed.
     """
     if not rels:
         return
@@ -2194,9 +2772,11 @@ def _render_graph(cur_key: Tuple, rels: List[Dict], text: str = "",
     # reading the arguments, and the toggle and breakdown live with the first.
     if text:
         if hasattr(st, "html"):
-            st.html(_build_entity_html(text, spans or [], hints))
+            st.html(_build_entity_html(text, spans or [], hints,
+                                       edit_anchors=_triplet_edit_anchors(rels)))
         else:
-            st.components.v1.html(_build_entity_html(text, spans or [], hints),
+            st.components.v1.html(_build_entity_html(
+                text, spans or [], hints, edit_anchors=_triplet_edit_anchors(rels)),
                                   height=120, scrolling=True)
     try:
         # use_container_width=False so the chart is drawn at the size the DOT
@@ -2209,10 +2789,35 @@ def _render_graph(cur_key: Tuple, rels: List[Dict], text: str = "",
 
 
 def _render_progress(keys: List[Tuple]):
-    """Under the navigation: how many sentences are confirmed, with a way back
-    to the first one that is not, then where the last edit was made."""
+    """Under the navigation: where the sentence sits in its document and how
+    much of that document is done, how many sentences are confirmed in all,
+    with a way back to the first one that is not, then where the last edit was
+    made."""
+    _render_doc_progress(keys)
     _render_first_unconfirmed(keys)
     _render_last_annotated(keys)
+
+
+def _render_doc_progress(keys: List[Tuple]):
+    """One line and a thin bar: "document 3 of 9 · 12 / 41 confirmed". Per
+    document rather than per file, so a session has a visible end."""
+    idx = st.session_state.re_sentence_idx
+    docs = list(dict.fromkeys(k[0] for k in keys))
+    cur_doc = keys[idx][0]
+    in_doc = [k for k in keys if k[0] == cur_doc]
+    done = sum(_cur_flag(k, "confirmed") for k in in_doc)
+    pct = int(round(100 * done / max(1, len(in_doc))))
+    colour = "#1D9E75" if done == len(in_doc) else "#5c6bc0"
+    st.markdown(
+        f'<div style="font-size:12px;color:#888;text-align:center;margin-top:2px">'
+        f'document <b>{docs.index(cur_doc) + 1}</b> of {len(docs)} · '
+        f'<b>{done}</b> / {len(in_doc)} sentences confirmed in '
+        f'{html_mod.escape(str(cur_doc))}</div>'
+        f'<div style="height:4px;background:#e3e6f3;border-radius:2px;'
+        f'margin:3px 0 6px 0"><div style="width:{pct}%;height:4px;'
+        f'background:{colour};border-radius:2px"></div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def _render_first_unconfirmed(keys: List[Tuple]):
@@ -2222,6 +2827,11 @@ def _render_first_unconfirmed(keys: List[Tuple]):
     summary = f"Confirmed: <b>{n_conf}</b> / {len(keys)}"
     if n_unc:
         summary += f" · ⚑ uncertain: <b>{n_unc}</b>"
+    # Autosave is silent; the stamp is what tells the annotator the work is on
+    # disk.
+    if st.session_state.get("re_saved_at"):
+        summary += (f' · <span style="color:#1D9E75">saved '
+                    f'{st.session_state["re_saved_at"]}</span>')
     if pos is None:
         st.markdown(f'<div style="text-align:center;font-size:12px;'
                     f'color:#1D9E75">{summary} — all sentences confirmed</div>',
@@ -2279,10 +2889,16 @@ def _render_last_annotated(keys: List[Tuple]):
             st.rerun()
 
 
-def _render_status_badges(cur_key: Tuple):
+def _render_status_badges(cur_key: Tuple, n_notes: int = 0):
     """Next to the sentence header, so the state is visible without scrolling
-    to the Confirm button."""
+    to the Confirm button. `n_notes` is how many guideline notes the sentence
+    carries, so the hinted condition is visible at a glance."""
     badges = []
+    if n_notes:
+        badges.append(f'<span style="color:#8d6e00;background:#fff8e1;'
+                      f'border:1px solid #f3d29b;border-radius:4px;'
+                      f'padding:1px 7px">{_note_icon_html("1.6em")} {n_notes} guideline note'
+                      f'{"s" if n_notes > 1 else ""}</span>')
     if _cur_flag(cur_key, "confirmed"):
         badges.append('<span style="color:#1D9E75;background:#e6f6f0;'
                       'border:1px solid #b5e3d2;border-radius:4px;'
@@ -2312,10 +2928,24 @@ def _render_sentence_uncertain(model: Dict, keys: List[Tuple], cur_key: Tuple):
         st.rerun()
 
 
+def _next_unconfirmed(keys: List[Tuple], after: int) -> int | None:
+    """The first unconfirmed sentence after position `after`; failing that the
+    first unconfirmed one anywhere (so a sentence skipped earlier comes back
+    once the end is reached); None when everything is confirmed."""
+    n = len(keys)
+    for step in range(1, n):
+        k = (after + step) % n
+        if not _cur_flag(keys[k], "confirmed"):
+            return k
+    return None
+
+
 def _render_confirm(model: Dict, keys: List[Tuple], cur_key: Tuple):
     """At the foot of the sentence, where the annotator ends up once done.
     Confirming does not lock anything: the sentence stays editable, and
-    'Undo' takes the confirmation back."""
+    'Undo' takes the confirmation back. The main button moves on to the next
+    unconfirmed sentence, so finishing a sentence is one click (or Alt+Enter)
+    rather than a click and a scroll back up to 'Next'."""
     st.divider()
     if _cur_flag(cur_key, "confirmed"):
         c_txt, c_btn = st.columns([5, 2])
@@ -2329,13 +2959,29 @@ def _render_confirm(model: Dict, keys: List[Tuple], cur_key: Tuple):
                 _maybe_autosave_re(model, keys)
                 st.rerun()
         return
-    if st.button("✓ Confirm sentence", type="primary",
-                 key=f"re_confirm_{cur_key}", width="stretch",
-                 help="Mark this sentence as done. 'Go to first unconfirmed' "
-                      "skips it from now on."):
-        _set_flag(cur_key, "confirmed", True)
-        _maybe_autosave_re(model, keys)
-        st.rerun()
+    c_next, c_stay = st.columns([3, 2])
+    with c_next:
+        if st.button("✓ Confirm & next", type="primary",
+                     key=f"re_confirm_next_{cur_key}", width="stretch",
+                     shortcut=SHORTCUT_CONFIRM_NEXT,
+                     help="Mark this sentence as done and open the next "
+                          f"unconfirmed one ({SHORTCUT_CONFIRM_NEXT})."):
+            _set_flag(cur_key, "confirmed", True)
+            _maybe_autosave_re(model, keys)
+            nxt = _next_unconfirmed(keys, st.session_state.re_sentence_idx)
+            if nxt is None:
+                st.toast("All sentences are confirmed.")
+            else:
+                _goto_sentence(nxt)
+            st.rerun()
+    with c_stay:
+        if st.button("✓ Confirm, stay here",
+                     key=f"re_confirm_{cur_key}", width="stretch",
+                     help="Mark this sentence as done without leaving it. "
+                          "'Go to first unconfirmed' skips it from now on."):
+            _set_flag(cur_key, "confirmed", True)
+            _maybe_autosave_re(model, keys)
+            st.rerun()
 
 
 def _render_sentence_comment(model: Dict, keys: List[Tuple], cur_key: Tuple):
@@ -2364,7 +3010,8 @@ def _render_sentence_comment(model: Dict, keys: List[Tuple], cur_key: Tuple):
 
 
 def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
-                          text: str, username: str, always_edit: bool = False):
+                          text: str, username: str, always_edit: bool = False,
+                          hide_uids: set | None = None):
     """The 'Entities' block: index of the sentence's working entities and,
     with edit mode on, an inline editor per entity plus a form to add a missing
     one. Edit mode is off by default and session-wide (not per sentence), so
@@ -2373,8 +3020,13 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
     `always_edit` pins it on for triplet mode, where every entity on screen is a
     model proposal rather than a human annotation: there is no read-only reading
     of that job, so the toggle would only ever be a step between opening the
-    sentence and being able to correct it."""
+    sentence and being able to correct it.
+
+    `hide_uids` leaves those entities out of the list (triplet mode: the ones
+    a triplet box already edits). They keep their E-numbers, which the
+    argument pickers use."""
     spans = _cur_spans(cur_key)
+    hide_uids = hide_uids or set()
 
     h_left, h_right = st.columns([2, 1])
     with h_left:
@@ -2407,15 +3059,23 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
             )
         return
 
-    st.caption("Entities come from the uploaded entity annotation — fix a wrong "
-               "type or boundary here, or add one that is missing, before "
-               "linking them below.")
+    if hide_uids:
+        st.caption("Entities used in a triplet are edited in that triplet's "
+                   "box: click the span in the sentence to get there.")
+    else:
+        st.caption("Entities come from the uploaded entity annotation — fix a "
+                   "wrong type or boundary here, or add one that is missing, "
+                   "before linking them below.")
 
     if not spans:
         st.info("No entities on this sentence — add one below.")
+    elif all((sp.get("uid") or str(i)) in hide_uids for i, sp in enumerate(spans)):
+        st.caption("Every entity on this sentence is used in a triplet.")
 
     for i, sp in enumerate(spans):
         uid = sp.get("uid") or str(i)
+        if uid in hide_uids:
+            continue
         row_l, row_r = st.columns([6, 1])
         with row_l:
             st.markdown(
@@ -2431,7 +3091,12 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
                 del st.session_state["re_just_saved_ent"]
 
         with st.expander(f"✎ Edit E{i+1}", expanded=False):
-            key_root = f"re_ent_{uid}"
+            # Where a click on this entity in the sentence lands.
+            st.markdown(f'<div id="eedit-{html_mod.escape(str(uid))}" '
+                        f'class="re-eedit"></div>', unsafe_allow_html=True)
+            # The entity's state is part of the key, so an edit made in a
+            # triplet box remounts this editor on it (see _entity_state_sig).
+            key_root = f"re_ent_{uid}_{_entity_state_sig(sp)}"
             new_type = _entity_type_picker(sp.get("type", ""), key_root)
 
             virtual = st.checkbox(
@@ -2451,43 +3116,8 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
                 if not new_text:
                     st.warning("A virtual entity needs some text.")
             else:
-                if _is_virtual(sp):
-                    # Anchoring a virtual entity: offer the first occurrence
-                    # of its text as the starting point.
-                    found = _find_occurrences_re(text, sp.get("text", ""))
-                    cur_a, cur_b = ((found[0]["start"], found[0]["end"])
-                                    if found else (0, 0))
-                    if not found:
-                        st.caption("Its text does not occur in the sentence — "
-                                   "set the offsets by hand.")
-                else:
-                    cur_a = _off(sp, "start_char", 0)
-                    cur_b = _off(sp, "end_char", 0)
-                # A few spans in the uploaded files point outside their
-                # sentence; the bound has to admit the stored value so the
-                # editor can show it and the annotator can repair it.
-                hi = max(len(text), cur_a, cur_b)
-                c_a, c_b = st.columns(2)
-                with c_a:
-                    new_a = int(st.number_input(
-                        "Start char", min_value=0, max_value=hi,
-                        value=max(0, cur_a), step=1, key=f"{key_root}_a",
-                    ))
-                with c_b:
-                    new_b = int(st.number_input(
-                        "End char", min_value=0, max_value=hi,
-                        value=max(0, cur_b), step=1, key=f"{key_root}_b",
-                    ))
-                offsets_ok = 0 <= new_a < new_b <= len(text)
-                if offsets_ok:
-                    st.markdown(_offset_preview_html(text, new_a, new_b),
-                                unsafe_allow_html=True)
-                elif new_b > len(text) or new_a > len(text):
-                    st.warning(f"Offsets fall outside this sentence "
-                               f"(it is {len(text)} characters long).")
-                else:
-                    st.warning("Start char must be smaller than end char.")
-                new_text = text[new_a:new_b] if offsets_ok else sp.get("text", "")
+                new_a, new_b, new_text, offsets_ok = _span_words_inputs(
+                    text, sp, key_root)
 
             new_concept = st.text_input(
                 "Concept text (optional — the normalised concept this entity "
@@ -2529,12 +3159,7 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
                 ) and can_save:
                     # Snapshot first: clearing concept_text below must not
                     # erase it from the record of what the file had.
-                    if "original" not in sp:
-                        sp["original"] = {
-                            k: sp.get(k) for k in
-                            ("start_char", "end_char", "type", "text", "concept_text")
-                            if k in sp
-                        }
+                    _snapshot_original(sp)
                     if not new_concept:
                         sp.pop("concept_text", None)
                     if not virtual:
@@ -2663,6 +3288,64 @@ def _render_entity_editor(model: Dict, keys: List[Tuple], cur_key: Tuple,
 #  Main page renderer                                                 #
 # ------------------------------------------------------------------ #
 
+class _LocalInputFile:
+    """A file from RE_INPUT_DIR, with the two things the page reads from an
+    uploaded file: its name and its bytes."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.name = os.path.basename(path)
+
+    def read(self) -> bytes:
+        with open(self.path, "rb") as f:
+            return f.read()
+
+
+def _list_input_files(folder: str) -> List[str]:
+    try:
+        return sorted(f for f in os.listdir(folder)
+                      if f.lower().endswith(".json") and not f.startswith("."))
+    except OSError:
+        return []
+
+
+def _files_named_after(files: List[str], username: str) -> List[str]:
+    """The files whose name carries the username as a whole token
+    ("mobiko_a1.json" for a1, but not "mobiko_a10.json")."""
+    if not username:
+        return []
+    pat = re_mod.compile(r"(^|[_\-. ])" + re_mod.escape(username) + r"([_\-. ]|$)",
+                         re_mod.IGNORECASE)
+    return [f for f in files if pat.search(f)]
+
+
+def _pick_input_file(username: str, triplet_mode: bool):
+    """The file to annotate: one of the server's input files when there are
+    any (the annotator's own preselected), else an upload. Returns an object
+    with .name and .read(), or None while nothing is chosen."""
+    label = ("Upload JSON file with the model's entities and relations"
+             if triplet_mode else "Upload JSON file with pre-labelled entities")
+    files = _list_input_files(RE_INPUT_DIR)
+    if not files:
+        return st.file_uploader(label, type=["json"])
+    none = "— choose a file —"
+    options = [none] + files
+    mine = _files_named_after(files, username)
+    default = options.index(mine[0]) if len(mine) == 1 else 0
+    choice = st.selectbox(
+        "Your annotation file", options, index=default, key="re_input_pick",
+        help="The files prepared for this round, on the server. Yours is "
+             "preselected when its name carries your username.",
+    )
+    with st.expander("… or upload a file", expanded=False):
+        up = st.file_uploader(label, type=["json"], key="re_input_upload")
+    if up is not None:
+        return up
+    if choice != none:
+        return _LocalInputFile(os.path.join(RE_INPUT_DIR, choice))
+    return None
+
+
 def _render_legacy_import(model: Dict, keys: List[Tuple]):
     """Autosaves used to be written straight into '<file>_relation/', before
     they were nested per annotator. Offer to pull such a file in when this
@@ -2723,27 +3406,38 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         reviewing a file cannot overwrite relation annotation of the same file.
     """
     st.markdown("### Annotator")
+    # The username lives in the URL too (?user=…), so a bookmarked link reopens
+    # the annotator's own work without typing.
+    remembered = st.session_state.get("re_username", "")
+    if not remembered:
+        try:
+            remembered = str(st.query_params.get("user", "") or "").strip()
+        except Exception:
+            remembered = ""
     username = st.text_input(
         "Your username (keeps your saved annotations separate from other "
         "annotators working on the same file)",
-        value=st.session_state.get("re_username", ""),
+        value=remembered,
         key="re_username_input",
     ).strip()
     if not username:
         st.info("Enter your username above to start annotating.")
         return
     st.session_state["re_username"] = username
+    try:
+        if st.query_params.get("user") != username:
+            st.query_params["user"] = username
+    except Exception:
+        pass
 
     st.markdown("### Input (triplet review)" if triplet_mode
                 else "### Input (relation annotation)")
-    re_file = st.file_uploader(
-        "Upload JSON file with the model's entities and relations" if triplet_mode
-        else "Upload JSON file with pre-labelled entities", type=["json"]
-    )
+    re_file = _pick_input_file(username, triplet_mode)
 
     if re_file is None:
-        st.info("Upload a JSON file to start reviewing triplets." if triplet_mode
-                else "Upload a JSON file to start annotating relations.")
+        st.info("Choose or upload a JSON file to start reviewing triplets."
+                if triplet_mode else
+                "Choose or upload a JSON file to start annotating relations.")
         return
 
     # Re-parse only when a new file is uploaded
@@ -2786,7 +3480,7 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         st.error("File loaded but no sentences found.")
         return
 
-    keys = sorted(model.keys())
+    keys = _ordered_keys(model)
 
     # ---- resume this annotator's earlier work on this file -----------
     # Keyed on (file, annotator): whichever of the two changes, the working
@@ -2809,6 +3503,7 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         st.session_state.re_session_gen = st.session_state.get("re_session_gen", 0) + 1
         st.session_state.pop("re_resume_note", None)
         st.session_state.pop("re_resume_stats", None)
+        st.session_state.pop("re_resume_toasted", None)
         st.session_state.re_run_parents = []
         st.session_state.pop("re_last_key", None)
         _goto_sentence(0)   # also remounts 'Jump to', whose max is now this file's
@@ -2853,8 +3548,11 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
     _init_comment_state(model, keys)
 
     if st.session_state.get("re_resume_note"):
-        st.caption(f"↩ {st.session_state['re_resume_note']}")
-        _render_resume_details(st.session_state.get("re_resume_stats", {}))
+        # Said once, as a toast, rather than on every sentence; the details
+        # of which sessions were merged are under Export.
+        if not st.session_state.get("re_resume_toasted"):
+            st.session_state["re_resume_toasted"] = True
+            st.toast(f"↩ {st.session_state['re_resume_note']}")
     else:
         _render_legacy_import(model, keys)
 
@@ -2867,7 +3565,9 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
 
     nav1, nav2, nav3, nav4 = st.columns([1, 4, 2, 1])
     with nav1:
-        if st.button("◀ Prev", key="re_prev",
+        if st.button("◀", key="re_prev", width="stretch",
+                     shortcut=SHORTCUT_PREV,
+                     help=f"Previous sentence ({SHORTCUT_PREV})",
                      disabled=st.session_state.re_sentence_idx == 0):
             _goto_sentence(st.session_state.re_sentence_idx - 1)
             st.rerun()
@@ -2901,7 +3601,9 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
             _goto_sentence(jump - 1)
             st.rerun()
     with nav4:
-        if st.button("Next ▶", key="re_next",
+        if st.button("▶", key="re_next", width="stretch",
+                     shortcut=SHORTCUT_NEXT,
+                     help=f"Next sentence ({SHORTCUT_NEXT})",
                      disabled=st.session_state.re_sentence_idx == len(keys) - 1):
             _goto_sentence(st.session_state.re_sentence_idx + 1)
             st.rerun()
@@ -2914,13 +3616,15 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
     spans = _cur_spans(cur_key)
     hints = _get_hints(model, cur_key)
     coref = _get_coref(model, cur_key)
+    guide_hints = _get_guideline_hints(model, cur_key)
 
     # Anchored so the button at the foot of the page can jump back here. The
     # sentence header rather than the very top: what an annotator wants after
     # scrolling through the triplets is the sentence and the navigation, not the
     # uploader above them.
     st.subheader(f"{cur_key[0]} · sentence {cur_key[1]}", anchor=_TOP_ANCHOR)
-    _render_status_badges(cur_key)
+    _render_status_badges(cur_key, n_notes=len({
+        (g.get("rule_id", ""), g.get("rule_text", "")) for g in guide_hints}))
 
     # Only when the graph will actually be drawn: _render_graph returns early
     # with no triplets, and a link to an anchor that was never emitted does
@@ -2938,21 +3642,38 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         col_left, col_right = st.columns([3, 2], gap="large")
 
     # ---- LEFT: sentence + entity index ------------------------------
+    # Triplet mode: an entity used in a triplet is edited in that triplet's
+    # box, so span clicks go there and the Entities block leaves it out.
+    edit_anchors = (_triplet_edit_anchors(st.session_state.rel_gold.get(cur_key, []))
+                    if triplet_mode else {})
+
     with col_left:
-        _render_sentence(model, keys, text, spans, hints, coref, idx + 1)
+        _render_sentence(model, keys, text, spans, hints, coref, idx + 1,
+                         guide_hints, edit_anchors)
 
         if triplet_mode:
-            # Collapsed, so the triplets keep the space, but one click away:
-            # the type is editable beside each argument in the form below, and
-            # everything else about an entity — its text, its boundaries, adding
-            # one the model missed, deleting one it invented — lives here.
-            n_ent = len(spans)
+            # Collapsed, so the triplets keep the space, but one click away.
+            # What only this block can do: add an entity the model missed (the
+            # Add-triplets form links existing entities only), and fix or
+            # delete one that no triplet box edits. Entities a triplet box
+            # edits are left out unless asked for: the virtual flag, the
+            # concept text and deleting an entity triplets still use are only
+            # here.
+            free = [sp for sp in spans if sp.get("uid") not in edit_anchors]
             with st.expander(
-                f"✎ Entities ({n_ent}) — edit text or boundaries, add or delete",
+                f"✎ Entities in no triplet ({len(free)}) · add a missing entity",
                 expanded=False,
             ):
+                show_all = st.toggle(
+                    "Show the entities used in triplets too",
+                    key="re_show_all_entities",
+                    help="For the virtual flag, the concept text, or deleting "
+                         "an entity together with its triplets.",
+                )
                 _render_entity_editor(model, keys, cur_key, text, username,
-                                      always_edit=True)
+                                      always_edit=True,
+                                      hide_uids=(set() if show_all
+                                                 else set(edit_anchors)))
         else:
             _render_entity_editor(model, keys, cur_key, text, username)
 
@@ -2973,9 +3694,6 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
 
     # ---- RIGHT: comment + add form + current relations --------------
     with col_right:
-        _render_sentence_uncertain(model, keys, cur_key)
-        _render_sentence_comment(model, keys, cur_key)
-
         st.markdown("#### Add triplets" if triplet_mode else "#### Add relation")
 
         if not spans:
@@ -3152,173 +3870,206 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
                     st.rerun()
 
         # ---- current relations list ---------------------------------
-        st.markdown("#### Current triplets" if triplet_mode
-                    else "#### Current relations")
-        if triplet_mode:
-            st.caption("Seeded with the model's triplets — correct, delete or "
-                       "add to them.")
-        rels = st.session_state.rel_gold.get(cur_key, [])
+        # Collapsible, and open again on every sentence (the key carries the
+        # sentence), like the guideline notes; every other box starts closed.
+        n_rels = len(st.session_state.rel_gold.get(cur_key, []))
+        with st.expander(("Current triplets" if triplet_mode else "Current relations")
+                         + f" ({n_rels})", expanded=True,
+                         key=f"re_current_rels_open_{st.session_state.get('re_session_gen', 0)}_"
+                             f"{_safe_dirname_re(str(cur_key[0]))}_{cur_key[1]}"):
+            if triplet_mode:
+                st.caption("Seeded with the model's triplets — correct, delete or "
+                           "add to them.")
+            rels = st.session_state.rel_gold.get(cur_key, [])
 
-        if not rels:
-            st.caption("No triplets yet for this sentence." if triplet_mode
-                       else "No relations yet for this sentence.")
-        else:
-            # T-numbers label the triplets so the argument pickers above and
-            # this list refer to the same things.
-            t_num = {r["uid"]: i + 1 for i, r in enumerate(rels) if r.get("uid")}
-            to_delete: List[str] = []
-            for j, rel in enumerate(rels):
-                # Resolved from the working entities and triplets, so an entity
-                # edited on the left, or a triplet retyped below, shows its
-                # current state everywhere it is used.
-                e1 = _resolve_endpoint(cur_key, rel, "e1")
-                e2 = _resolve_endpoint(cur_key, rel, "e2")
-                uid = rel.get("uid", str(j))
+            if not rels:
+                st.caption("No triplets yet for this sentence." if triplet_mode
+                           else "No relations yet for this sentence.")
+            else:
+                # T-numbers label the triplets so the argument pickers above and
+                # this list refer to the same things.
+                t_num = {r["uid"]: i + 1 for i, r in enumerate(rels) if r.get("uid")}
+                to_delete: List[str] = []
+                for j, rel in enumerate(rels):
+                    # Resolved from the working entities and triplets, so an entity
+                    # edited on the left, or a triplet retyped below, shows its
+                    # current state everywhere it is used.
+                    e1 = _resolve_endpoint(cur_key, rel, "e1")
+                    e2 = _resolve_endpoint(cur_key, rel, "e2")
+                    uid = rel.get("uid", str(j))
 
-                with st.container(border=True):
-                    # Display row: T-number, E1 → relation badge → E2, where an
-                    # argument may itself be a boxed triplet.
-                    header = (
-                        f'<span style="color:#5c6bc0;font-size:10px;'
-                        f'font-weight:600;margin-right:2px">T{j+1}</span>'
-                    )
-                    if rel.get("uncertain"):
-                        header += (
-                            '<span style="font-size:10px;color:#b26a00;'
-                            'background:#fff4e0;border:1px solid #f3d29b;'
-                            'border-radius:3px;padding:1px 5px;margin-right:2px"'
-                            ' title="Flagged as uncertain">⚑ uncertain</span>'
+                    with st.container(border=True):
+                        # Display row: T-number, E1 → relation badge → E2, where an
+                        # argument may itself be a boxed triplet.
+                        header = (
+                            f'<span style="color:#5c6bc0;font-size:10px;'
+                            f'font-weight:600;margin-right:2px">T{j+1}</span>'
                         )
-                    if _is_hyper(rel):
-                        header += (
-                            '<span style="font-size:10px;color:#3949ab;'
-                            'background:#e8eaf6;border:1px solid #c5cae9;'
-                            'border-radius:3px;padding:1px 5px;margin-right:2px"'
-                            ' title="Hyper-relation: at least one argument is '
-                            'itself a triplet">hyper</span>'
-                        )
-                    st.markdown(
-                        '<div style="display:flex;align-items:center;gap:6px;'
-                        'flex-wrap:wrap;margin-bottom:4px">'
-                        + header
-                        + _endpoint_html(e1, t_num, show_type=triplet_mode)
-                        + '<span style="font-size:12px;color:#888">→</span>'
-                        + _relation_badge_html(rel.get("relation", ""))
-                        + '<span style="font-size:12px;color:#888">→</span>'
-                        + _endpoint_html(e2, t_num, show_type=triplet_mode)
-                        + (_property_badge_html(rel["property"])
-                           if rel.get("property") else "")
-                        + '</div>',
-                        unsafe_allow_html=True,
-                    )
-
-                    # Entity types, editable on the triplet itself. Skipped on
-                    # a hyper-relation: its arguments are triplets, which have
-                    # no entity type, so the row would be two dead controls.
-                    if triplet_mode and not _is_hyper(rel):
-                        t1_col, t2_col = st.columns(2)
-                        with t1_col:
-                            _inline_entity_type_editor(
-                                model, keys, cur_key, _endpoint_ref(rel, "e1"),
-                                f"re_cur_e1_{uid}", username,
-                                label="E1 entity type")
-                        with t2_col:
-                            _inline_entity_type_editor(
-                                model, keys, cur_key, _endpoint_ref(rel, "e2"),
-                                f"re_cur_e2_{uid}", username,
-                                label="E2 entity type")
-
-                    # Editable relation type + delete
-                    c_type, c_saved, c_del = st.columns([3, 2, 1])
-                    with c_type:
-                        # RELATION_TYPES, plus this relation's own saved label
-                        # when it is an old one (e.g. SUBJECT_OF) — without it
-                        # the selectbox falls back to the first option and
-                        # silently rewrites the saved label.
-                        type_options = list(RELATION_TYPES)
-                        if rel["relation"] and rel["relation"] not in type_options:
-                            type_options.append(rel["relation"])
-                        new_type = st.selectbox(
-                            "Relation",
-                            options=type_options,
-                            index=type_options.index(rel["relation"]),
-                            key=f"re_type_{uid}",
-                            label_visibility="collapsed",
-                        )
-                    with c_saved:
-                        # Show "✓ saved" for exactly one render cycle after a change
-                        if st.session_state.get("re_just_saved") == uid:
-                            st.markdown(
-                                '<span style="color:#1D9E75;font-size:12px">✓ saved</span>',
-                                unsafe_allow_html=True,
+                        if rel.get("uncertain"):
+                            header += (
+                                '<span style="font-size:10px;color:#b26a00;'
+                                'background:#fff4e0;border:1px solid #f3d29b;'
+                                'border-radius:3px;padding:1px 5px;margin-right:2px"'
+                                ' title="Flagged as uncertain">⚑ uncertain</span>'
                             )
-                            del st.session_state["re_just_saved"]
-                    with c_del:
-                        st.write("")
-                        # A triplet used as an argument cannot go on its own:
-                        # the hyper-relations above it would dangle.
-                        dependents = _dependent_rel_uids(cur_key, RELATION_KIND, uid)
-                        ok_to_delete = True
-                        if dependents:
-                            ok_to_delete = st.checkbox(
-                                f"+{len(dependents)} built on it",
-                                key=f"re_del_conf_{uid}",
-                                help="This triplet is an argument of "
-                                     f"{len(dependents)} other relation(s); "
-                                     "deleting it deletes those too.",
+                        if _is_hyper(rel):
+                            header += (
+                                '<span style="font-size:10px;color:#3949ab;'
+                                'background:#e8eaf6;border:1px solid #c5cae9;'
+                                'border-radius:3px;padding:1px 5px;margin-right:2px"'
+                                ' title="Hyper-relation: at least one argument is '
+                                'itself a triplet">hyper</span>'
                             )
-                        if st.button("Delete", key=f"re_del_{uid}",
-                                     disabled=not ok_to_delete) and ok_to_delete:
-                            to_delete.extend([uid] + dependents)
+                        # The id is where a click on this triplet in the graph lands.
+                        st.markdown(
+                            f'<div id="trip-{html_mod.escape(str(uid))}" class="re-trip" '
+                            'style="display:flex;align-items:center;gap:6px;'
+                            'flex-wrap:wrap;margin-bottom:4px">'
+                            + header
+                            + _endpoint_html(e1, t_num, show_type=triplet_mode)
+                            + '<span style="font-size:12px;color:#888">→</span>'
+                            + _relation_badge_html(rel.get("relation", ""))
+                            + '<span style="font-size:12px;color:#888">→</span>'
+                            + _endpoint_html(e2, t_num, show_type=triplet_mode)
+                            + (_property_badge_html(rel["property"])
+                               if rel.get("property") else "")
+                            + '</div>',
+                            unsafe_allow_html=True,
+                        )
 
-                    cur_prop = rel.get("property", "")
-                    # The stored value is part of the widget key so that saving
-                    # a custom property remounts the picker on the now-known
-                    # option instead of leaving it parked on "Custom".
-                    new_prop, prop_pending = _relation_property_picker(
-                        cur_prop, f"re_relprop_{uid}_{cur_prop or 'none'}",
-                        label="Relation property",
-                    )
+                        # One line of controls — relation type, uncertain flag,
+                        # delete — and the rest (entity types, property) one
+                        # click away, so a sentence with seven triplets stays
+                        # one screen long.
+                        c_type, c_unc, c_del = st.columns([4, 3, 1])
+                        with c_type:
+                            # RELATION_TYPES, plus this relation's own saved label
+                            # when it is an old one (e.g. SUBJECT_OF) — without it
+                            # the selectbox falls back to the first option and
+                            # silently rewrites the saved label.
+                            type_options = list(RELATION_TYPES)
+                            if rel["relation"] and rel["relation"] not in type_options:
+                                type_options.append(rel["relation"])
+                            new_type = st.selectbox(
+                                "Relation",
+                                options=type_options,
+                                index=type_options.index(rel["relation"]),
+                                key=f"re_type_{uid}",
+                                label_visibility="collapsed",
+                            )
+                        with c_unc:
+                            was_uncertain = bool(rel.get("uncertain"))
+                            now_uncertain = st.checkbox(
+                                "⚑ uncertain",
+                                value=was_uncertain,
+                                key=f"re_unc_{uid}_{_session_gen()}",
+                                help="I am uncertain about this triplet.",
+                            )
+                            # Show "✓ saved" for exactly one render cycle after a change
+                            if st.session_state.get("re_just_saved") == uid:
+                                st.markdown(
+                                    '<span style="color:#1D9E75;font-size:12px">✓ saved</span>',
+                                    unsafe_allow_html=True,
+                                )
+                                del st.session_state["re_just_saved"]
+                        with c_del:
+                            # A triplet used as an argument cannot go on its own:
+                            # the hyper-relations above it would dangle.
+                            dependents = _dependent_rel_uids(cur_key, RELATION_KIND, uid)
+                            ok_to_delete = True
+                            if dependents:
+                                ok_to_delete = st.checkbox(
+                                    f"+{len(dependents)} built on it",
+                                    key=f"re_del_conf_{uid}",
+                                    help="This triplet is an argument of "
+                                         f"{len(dependents)} other relation(s); "
+                                         "deleting it deletes those too.",
+                                )
+                            if st.button("🗑", key=f"re_del_{uid}", width="stretch",
+                                         help="Delete this triplet",
+                                         disabled=not ok_to_delete) and ok_to_delete:
+                                to_delete.extend([uid] + dependents)
 
-                    # Detect change → persist + flag → rerun to show indicator
-                    updates = {}
-                    if new_type != rel["relation"]:
-                        updates["relation"] = new_type
-                    if not prop_pending and new_prop != cur_prop:
-                        updates["property"] = new_prop
-                    if updates:
-                        st.session_state.rel_gold[cur_key][j].update(updates)
-                        _remember_relation_property(updates.get("property", ""))
-                        _maybe_autosave_re(model, keys)
-                        st.session_state["re_just_saved"] = uid
-                        st.rerun()
+                        with st.expander("✎ Edit E1 / E2 (type, span) · relation property"
+                                         if triplet_mode else "✎ Relation property",
+                                         expanded=False):
+                            # The arguments' types and spans, editable on the
+                            # triplet itself; both edit the entity, so every
+                            # triplet using it follows. Skipped on a
+                            # hyper-relation: its arguments are triplets, which
+                            # have no type or span, so the row would be dead
+                            # controls.
+                            if triplet_mode and not _is_hyper(rel):
+                                t1_col, t2_col = st.columns(2)
+                                with t1_col:
+                                    # Where a click on this entity in the
+                                    # sentence or the graph lands.
+                                    st.markdown(f'<div id="tedit-{html_mod.escape(str(uid))}-e1" '
+                                                f'class="re-eedit"></div>',
+                                                unsafe_allow_html=True)
+                                    _inline_entity_type_editor(
+                                        model, keys, cur_key, _endpoint_ref(rel, "e1"),
+                                        f"re_cur_e1_{uid}", username,
+                                        label="E1 entity type")
+                                    _inline_entity_span_editor(
+                                        model, keys, cur_key, _endpoint_ref(rel, "e1"),
+                                        f"re_cur_e1_{uid}", username, text,
+                                        side_label="E1", rel_uid=uid)
+                                with t2_col:
+                                    st.markdown(f'<div id="tedit-{html_mod.escape(str(uid))}-e2" '
+                                                f'class="re-eedit"></div>',
+                                                unsafe_allow_html=True)
+                                    _inline_entity_type_editor(
+                                        model, keys, cur_key, _endpoint_ref(rel, "e2"),
+                                        f"re_cur_e2_{uid}", username,
+                                        label="E2 entity type")
+                                    _inline_entity_span_editor(
+                                        model, keys, cur_key, _endpoint_ref(rel, "e2"),
+                                        f"re_cur_e2_{uid}", username, text,
+                                        side_label="E2", rel_uid=uid)
 
-                    was_uncertain = bool(rel.get("uncertain"))
-                    now_uncertain = st.checkbox(
-                        "⚑ I am uncertain about this triplet",
-                        value=was_uncertain,
-                        key=f"re_unc_{uid}_{_session_gen()}",
-                    )
-                    if now_uncertain != was_uncertain:
-                        # Absent rather than false when cleared, so the export
-                        # only carries the key on triplets that use it.
-                        if now_uncertain:
-                            st.session_state.rel_gold[cur_key][j]["uncertain"] = True
-                        else:
-                            st.session_state.rel_gold[cur_key][j].pop("uncertain", None)
-                        _maybe_autosave_re(model, keys)
-                        st.rerun()
+                            cur_prop = rel.get("property", "")
+                            # The stored value is part of the widget key so that saving
+                            # a custom property remounts the picker on the now-known
+                            # option instead of leaving it parked on "Custom".
+                            new_prop, prop_pending = _relation_property_picker(
+                                cur_prop, f"re_relprop_{uid}_{cur_prop or 'none'}",
+                                label="Relation property",
+                            )
 
-                    if rel.get("note"):
-                        st.caption(f'📝 {rel["note"]}')
+                        # Detect change → persist + flag → rerun to show indicator
+                        updates = {}
+                        if new_type != rel["relation"]:
+                            updates["relation"] = new_type
+                        if not prop_pending and new_prop != cur_prop:
+                            updates["property"] = new_prop
+                        if updates:
+                            st.session_state.rel_gold[cur_key][j].update(updates)
+                            _remember_relation_property(updates.get("property", ""))
+                            _maybe_autosave_re(model, keys)
+                            st.session_state["re_just_saved"] = uid
+                            st.rerun()
 
-            if to_delete:
-                st.session_state.rel_gold[cur_key] = [
-                    r for r in rels if r.get("uid") not in to_delete
-                ]
-                _bump_rel_ver(cur_key)
-                _maybe_autosave_re(model, keys)
-                st.rerun()
+                        if now_uncertain != was_uncertain:
+                            # Absent rather than false when cleared, so the export
+                            # only carries the key on triplets that use it.
+                            if now_uncertain:
+                                st.session_state.rel_gold[cur_key][j]["uncertain"] = True
+                            else:
+                                st.session_state.rel_gold[cur_key][j].pop("uncertain", None)
+                            _maybe_autosave_re(model, keys)
+                            st.rerun()
+
+                        if rel.get("note"):
+                            st.caption(f'📝 {rel["note"]}')
+
+                if to_delete:
+                    st.session_state.rel_gold[cur_key] = [
+                        r for r in rels if r.get("uid") not in to_delete
+                    ]
+                    _bump_rel_ver(cur_key)
+                    _maybe_autosave_re(model, keys)
+                    st.rerun()
 
     # ---- graph of this sentence -------------------------------------
     # Triplet mode only, and outside the column context so it gets the full
@@ -3329,6 +4080,11 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         _render_graph(cur_key, st.session_state.rel_gold.get(cur_key, []),
                       text, _cur_spans(cur_key), hints)
 
+    # The sentence-level verdicts sit where the annotator ends up: next to
+    # Confirm, after the triplets, not above the form.
+    st.divider()
+    _render_sentence_uncertain(model, keys, cur_key)
+    _render_sentence_comment(model, keys, cur_key)
     _render_confirm(model, keys, cur_key)
     _render_back_to_top()
 
@@ -3363,6 +4119,7 @@ def render_relation_page(_unused_model: Dict = None, triplet_mode: bool = False)
         st.caption(f"Latest snapshot → {latest_path}")
     else:
         st.caption("Autosave: waiting for an uploaded JSON file.")
+    _render_resume_details(st.session_state.get("re_resume_stats", {}))
 
     jsonl_out = export_relations_jsonl(model, keys)
     st.download_button(

@@ -61,7 +61,6 @@ Fixed terms that share a word: repeat the shared word in each span:
 ### Pronouns
 
 Pronouns are annotated too ("they", "it", "these", "this", "them", "their", "its"), when they refer to an entity in an **earlier** sentence. The pronoun span takes the entity type of its antecedent, and its relations inside the sentence are annotated as usual. Coreference then moves the relations onto the antecedent.  
-“They had direct effects on pollination” (they = the bats) → \[They\] `BIOTIC_ENTITY`; **They** AFFECTS pollination  
 “their abundance” (their = the bats) → \[their\] `BIOTIC_ENTITY`, \[abundance\]; **their** HAS\_PROPERTY abundance
 
 When the antecedent is in the **same** sentence, do not mark the pronoun: put the relation on the antecedent. See “Pronouns” in the relation guideline.
@@ -374,7 +373,6 @@ Split a number from what it counts.
 The counted or measured thing is its own span; the number is a QUANTITATIVE_PROPERTY span; HAS\_VALUE links them.
 
 "28 species" → species HAS\_VALUE 28, not one span "28 species".  
-"2447 domestic species observations" → domestic species observations HAS\_VALUE 2447\.
 
 ### Qualitative Property vs. Concept
 

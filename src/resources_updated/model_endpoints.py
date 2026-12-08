@@ -271,6 +271,22 @@ MODEL_ENDPOINTS = {
         # 0 unresolved offsets. One sentence lost. Holds the contract well
         # enough to be worth a longer probe, which matters because it would make
         # the 17 archived runs comparable to new ones again.
+        # RETIRED 18 Nov 2026: "No provider found"; only Kimi-K3.1-Pro is served.
+    },
+    "swissai-relay-glm-5.3": {
+        "base_url": "https://api.swissai.svc.cscs.ch/v1",
+        "api_key_env": "SWISSAI_API_KEY",
+        "model": "RCP-AIaaS/zai-org/GLM-5.3-Flash",
+        "reasoning": True,
+        # The SAME model as rcp-glm-5.3 (RCP's zai-org/GLM-5.3-Flash), relayed
+        # through the SwissAI gateway. Added 18 Nov 2026 because the RCP key
+        # dropped to max_parallel_requests = 1, and two runs sharing it starved
+        # each other; this route has its own key and took 3 parallel requests
+        # without a 429. Use it to get rcp-glm-5.3 results, not as a new model.
+        # DOES NOT WORK FOR THE PIPELINE (tested 18 Nov, 154-sentence dev run):
+        # short probes return 200, but long reasoning calls come back with
+        # finish_reason=None (pydantic "validation error for Choice") or hit a
+        # read timeout, so 0 of 155 sentences completed in two hours.
     },
     "swissai-qwen3.8-27B": {
         "base_url": "https://api.swissai.svc.cscs.ch/v1",
